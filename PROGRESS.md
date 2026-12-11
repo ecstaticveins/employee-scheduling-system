@@ -1,0 +1,90 @@
+# PROGRESS.md — XXI Shift Planner (TSM Rungkut)
+
+Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengembang dan _AI coding agents_. Selalu perbarui file ini setiap kali menyelesaikan satu _task/slice_, mengambil keputusan teknis baru, atau menemukan _bug/edge case_ selama proses pengembangan.
+
+---
+
+## 1. Status Proyek Saat Ini
+
+- **Fase Aktif:** Fase 1 — Siap lanjut ke **Slice 1.3** (Zustand Store & Interactive Matrix Editor)
+- **Slice Terakhir Selesai:** Slice 1.1b (Manajemen Periode Jadwal) & Slice 1.2 (Pure Logic Engine `lib/schedule-engine.ts`)
+- **Fokus Berikutnya:**
+  1. Zustand store (`store/useScheduleStore.ts`) dengan Optimistic UI (`< 50ms`) & debounced auto-save ke Supabase.
+  2. Komponen `ScheduleMatrix.tsx` (grid 4 divisi, Soft Tinted Badges, navigasi keyboard, sticky column mobile, baris `BAKING`, banner guardrail, & rekap `TOTAL` real-time).
+
+---
+
+## 2. Log Kemajuan per Fase (_Milestone Tracker_)
+
+### Fase 0: Persiapan Pondasi & Database
+
+- [x] **0.0 Dokumentasi & Arsitektur:** `PRD.md`, `AGENTS.md`, `PLAN.md`, dan `PROGRESS.md` selesai disusun.
+- [x] **0.1 Inisialisasi Proyek Next.js:** Setup boilerplate Next.js, Tailwind CSS, Zustand, Supabase SDK, dan `html-to-image`.
+- [x] **0.2 Setup Database Supabase:** Jalankan `schema.sql` (7 tabel + RLS) dan `seed.sql` (data divisi, cabang, dan karyawan TSM Rungkut).
+- [x] **0.3 Konfigurasi Auth & Types:** Setup middleware proteksi rute `/schedule`, `/analytics`, `/settings` dan generate `types/database.ts`.
+
+### Fase 1: Fondasi Autentikasi, App Shell & Core Schedule Matrix
+
+- [x] **Fase 1 (Autentikasi & App Shell):**
+  - Konfigurasi Google Fonts `Poppins` (400, 500, 600, 700) & `JetBrains Mono` di `app/layout.tsx`, serta CSS tokens di `app/globals.css` (`#F5F6F8`, `#FFFFFF`, `#D0D4E4`, `#6161FF`, plus semantic shift badges).
+  - Konfigurasi Supabase SSR (`lib/supabase/client.ts`, `lib/supabase/server.ts` dengan `await cookies()`, `lib/supabase/middleware.ts`, dan `proxy.ts` Next.js 16) menggunakan `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` & `<Database>`.
+  - Halaman `/login` khusus SPV tanpa form/link pendaftaran.
+  - Protected App Shell (`app/(dashboard)/layout.tsx`) dengan sticky Top Navigation Bar + `<Suspense>` session boundary dan halaman placeholder `/`, `/analytics`, `/settings`.
+- [x] **Slice 1.1b (Manajemen Periode Jadwal):** Daftar periode jadwal mingguan di `/` (`ScheduleList`, format tanggal Indonesia, empty state), modal Buat Jadwal Baru (validasi hari Senin + pratinjau + auto-insert default shift `FULL`/`X`), serta kerangka `/schedule/[id]` (status switcher `DRAFT`/`REVIEW_AM`/`APPROVED` & Reset Jadwal dengan konfirmasi).
+- [x] **Slice 1.2:** Pure logic engine (`lib/schedule-engine.ts` + `lib/date-utils.ts`) untuk pola `P → OFF → HP/S` (`applyRestPatternAutoFill` dengan pengecekan Minggu sebelumnya & pilihan akhir pekan), kalkulator `calculateDailyHeadcount`, filter `getAvailableBakingCrew`, dan validasi non-blocking `validateScheduleWarnings` (`GUIDE_UNDERSTAFFED`, `CLOPENING_RISK`, `WEEKEND_OFF`).
+- [ ] **Slice 1.3:** Zustand store (_Optimistic UI_ + _debounced auto-save_) & komponen `ScheduleMatrix.tsx` (navigasi keyboard + _sticky mobile column_).
+
+### Fase 2: Approval Workflow, PNG Exporter & Master Data
+
+- [ ] **Slice 2.1:** Alur status `DRAFT` → `REVIEW_AM` → `APPROVED` (_read-only lock_) & komponen `ExportCanvas.tsx` (`1200px` PNG exporter).
+- [ ] **Slice 2.2:** Halaman `/settings` untuk CRUD `employees` dan `branches`.
+
+### Fase 3: Dashboard Analitik Bulanan (Fairness & Fatigue)
+
+- [ ] **Slice 3.1:** Pure logic engine (`lib/analytics-engine.ts`) untuk agregasi shift bulanan, rasio `HP`/`HP/S` (_Fairness_), dan streak kerja/transisi `S → P` (_Fatigue_).
+- [ ] **Slice 3.2:** Halaman `/analytics` dengan filter bulan/divisi dan tabel rincian performa kru.
+
+### Fase 4: Self-Service Crew Portal (Ekspansi Lanjutan)
+
+- [ ] **Slice 4.1:** Login khusus role `CREW`, tampilan jadwal final (`APPROVED`), dan rekap shift pribadi.
+- [ ] **Slice 4.2:** Form pengajuan `TIME_OFF` & `SHIFT_SWAP` (`shift_requests`) beserta panel approval SPV.
+
+---
+
+## 3. Keputusan Teknis & Aturan Bisnis Terkunci (_Architectural Decisions_)
+
+Agar _AI coding agent_ di sesi berikutnya tidak mengulang diskusi atau menyimpang dari kesepakatan awal, berikut keputusan inti yang sudah dikunci:
+
+1. **Pivot dari Excel ke Web App:** Diputuskan membangun web app (Next.js + Supabase + Vercel) dibandingkan Excel Macro agar mendukung memori lintas minggu, analitik bulanan _Fairness & Fatigue_, dan ekspansi _Self-Service Crew Portal_.
+2. **Standar Kode Shift & Durasi:**
+   - `P` = Pagi, `M` = Middle (bukan Malam/Closing), `S` = Siang (hingga _closing_).
+   - `HP` = Hari Pendek Pagi (5,5 jam), `HP/S` = Hari Pendek Sore (5,5 jam).
+   - `MOD` = _Manager on Duty_ (rotasi SPV Putri & Akbar), `FULL` = Full shift (default Security: Andi), `X` = Slot `(BACKUP)` kosong.
+3. **Aturan Pola Istirahat (`P → OFF → HP/S`):**
+   - Saat sel diubah menjadi `OFF`, $H-1$ otomatis diisi `P` (jika kosong, termasuk mengecek hari Minggu jadwal periode sebelumnya jika `OFF` di Senin).
+   - $H+1$ otomatis diisi `HP/S` jika jatuh pada hari kerja (Senin–Jumat). Jika jatuh pada Sabtu/Minggu, sistem memunculkan opsi pilihan (`HP/S` vs shift reguler) menyesuaikan keramaian film.
+4. **Pemisahan Headcount Cabang:**
+   - Tabel cabang menggunakan nama `branches` dengan penanda `is_home_branch = TRUE` untuk `RKT` (TSM Rungkut), dan `FALSE` untuk cabang tujuan perbantuan (`RYL`, `NGL`, dll.).
+   - Kalkulator `TOTAL MASUK` memisahkan kru yang hadir fisik di Rungkut dengan kru yang sedang bertugas di cabang luar agar SPV tidak salah membaca kekuatan tim di lokasi.
+5. **Visual & Ekspor:**
+   - Menggunakan palet _Soft Tinted Badges_ (bukan warna primer terang) dan merender ekspor PNG untuk Area Manager melalui kontainer terpisah berlebar tetap `1200px`.
+   - Sistem desain _marketing_ ber-padding besar (seperti monday.com/Skylearn) ditolak karena tidak sesuai untuk matriks data padat.
+
+---
+
+## 4. Catatan Bug, Kendala & Solusi (_Troubleshooting Log_)
+
+- [2026-12-11] **Masalah:** Next.js 16 dengan `cacheComponents: true` menolak pembacaan `cookies()` di top-level `app/(dashboard)/layout.tsx`, dan konvensi `middleware.ts` telah diganti menjadi `proxy.ts`. | **Solusi:** Membungkus komponen server `UserSessionControls` (yang memanggil `createClient()` + `supabase.auth.getUser()`) ke dalam `<Suspense>` di `app/(dashboard)/layout.tsx`, serta mengekspor `proxy()` di `proxy.ts` yang memanggil `updateSession` dari `lib/supabase/middleware.ts`.
+- [2026-12-11] **Masalah:** `next build` Turbopack gagal menghubungkan child process CSS loader `@tailwindcss/turbopack` melalui socket loopback (`connect EPERM 127.0.0.1`), sedangkan `'workerThreads'` di-fallback ke `'childProcesses'` pada Node.js `v26.13.1`. | **Solusi:** Menambahkan `experimental.turbopackPluginRuntimeStrategy: "forceWorkerThreads"` pada `next.config.ts` sehingga `next build` berjalan bersih.
+
+- Format entri: `- [YYYY-MM-DD] **Masalah:** ... | **Solusi:** ...`
+
+---
+
+## 5. Instruksi Update untuk AI Agent
+
+Setiap kali kamu menyelesaikan satu tugas dari `PLAN.md`:
+
+1. Ubah status checkbox `[ ]` menjadi `[x]` pada bagian **Log Kemajuan per Fase**.
+2. Perbarui bagian **Status Proyek Saat Ini** agar mengarah ke _slice_ berikutnya.
+3. Catat setiap keputusan baru atau perbaikan _bug_ pada Bagian 3 atau Bagian 4 sebelum mengakhiri sesi.

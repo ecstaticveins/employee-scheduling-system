@@ -12,7 +12,7 @@ import type { Tables } from "@/types/database.types";
 
 export type ScheduleRow = Tables<"schedules">;
 export type DivisionRow = Tables<"divisions">;
-export type EmployeeRow = Tables<"employees">;
+export type EmployeeRow = Omit<Tables<"employees">, "pin_code">;
 export type BranchRow = Tables<"branches">;
 export type ShiftEntryRow = Tables<"shift_entries">;
 export type DailyTaskRow = Tables<"daily_tasks">;
@@ -87,6 +87,7 @@ interface ScheduleStoreState {
   clearCellShift: (employeeId: string, shiftDate: string) => void;
   setBakingEmployee: (taskDate: string, employeeId: string | null) => void;
   runWeeklyAutoFill: () => Promise<GenerateWeeklyAutoFillResult["stats"]>;
+  syncExternalEntries: (entries: StoreShiftEntry[]) => void;
   dismissPrompt: (promptId: string) => void;
   retrySync: () => Promise<void>;
 }
@@ -704,6 +705,34 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
 
       await flushPendingSaves();
       return result.stats;
+    },
+
+    syncExternalEntries: (incomingEntries) => {
+      const state = get();
+      if (incomingEntries.length === 0) return;
+
+      const nextEntries = { ...state.entries };
+      const touchedKeys = new Set<string>();
+
+      for (const item of incomingEntries) {
+        const key = entryMapKey(item.employee_id, item.shift_date);
+        nextEntries[key] = item;
+        pendingEntryMutations.delete(key);
+        touchedKeys.add(key);
+      }
+
+      const nextPrompts = state.prompts.filter(
+        (prompt) =>
+          !(
+            prompt.targetDate &&
+            touchedKeys.has(entryMapKey(prompt.employeeId, prompt.targetDate))
+          )
+      );
+
+      set({
+        entries: nextEntries,
+        prompts: nextPrompts,
+      });
     },
 
     dismissPrompt: (promptId) => {

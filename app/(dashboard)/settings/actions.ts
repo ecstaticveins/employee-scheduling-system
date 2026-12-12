@@ -15,6 +15,24 @@ export interface EmployeeInput {
   is_backup: boolean;
   default_shift: string | null;
   sort_order: number;
+  pin_code?: string;
+}
+
+function sanitizePinCode(
+  value: string | undefined,
+  isBackup: boolean
+): { pin: string; error?: string } {
+  const trimmed = (value ?? "").trim();
+  if (isBackup) {
+    return { pin: /^\d{4}$/.test(trimmed) ? trimmed : "1234" };
+  }
+  if (!/^\d{4}$/.test(trimmed)) {
+    return {
+      pin: "",
+      error: "PIN portal kru wajib terdiri dari tepat 4 digit angka (0–9).",
+    };
+  }
+  return { pin: trimmed };
 }
 
 export interface BranchInput {
@@ -41,6 +59,14 @@ export async function createEmployeeAction(
     return { error: "Nama, jobdesk, dan divisi karyawan wajib diisi." };
   }
 
+  const { pin, error: pinError } = sanitizePinCode(
+    input.pin_code,
+    Boolean(input.is_backup)
+  );
+  if (pinError) {
+    return { error: pinError };
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -57,6 +83,7 @@ export async function createEmployeeAction(
     is_backup: Boolean(input.is_backup),
     default_shift: sanitizeDefaultShift(input.default_shift),
     sort_order: sortOrder,
+    pin_code: pin,
     is_active: true,
   });
 
@@ -84,6 +111,14 @@ export async function updateEmployeeAction(
     return { error: "Nama, jobdesk, dan divisi karyawan wajib diisi." };
   }
 
+  const { pin, error: pinError } = sanitizePinCode(
+    input.pin_code,
+    Boolean(input.is_backup)
+  );
+  if (pinError) {
+    return { error: pinError };
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -102,6 +137,7 @@ export async function updateEmployeeAction(
       is_backup: Boolean(input.is_backup),
       default_shift: sanitizeDefaultShift(input.default_shift),
       sort_order: sortOrder,
+      pin_code: pin,
     })
     .eq("id", employeeId);
 
@@ -226,4 +262,36 @@ export async function toggleBranchActiveAction(
 
   revalidatePath("/settings");
   return {};
+}
+
+export async function updateEmployeePinAction(
+  employeeId: string,
+  nextPin: string
+): Promise<ActionResult<{ pin_code: string }>> {
+  const trimmedPin = nextPin.trim();
+  if (!/^\d{4}$/.test(trimmedPin)) {
+    return { error: "PIN portal kru wajib terdiri dari tepat 4 digit angka." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Sesi Anda telah berakhir. Silakan login kembali." };
+  }
+
+  const { error } = await supabase
+    .from("employees")
+    .update({ pin_code: trimmedPin })
+    .eq("id", employeeId)
+    .eq("is_backup", false);
+
+  if (error) {
+    return { error: "Gagal memperbarui PIN kru." };
+  }
+
+  revalidatePath("/settings");
+  return { data: { pin_code: trimmedPin } };
 }

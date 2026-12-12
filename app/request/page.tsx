@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import { addDaysISO, getTodayWIBISO } from "@/lib/date-utils";
 import { CrewRequestPortal } from "@/components/request/CrewRequestPortal";
 
 export const metadata: Metadata = {
@@ -44,10 +45,17 @@ async function CrewRequestLoader() {
     );
   }
 
+  // Safe after dynamic cookie + DB IO boundary inside Suspense
+  const todayWIB = getTodayWIBISO();
+  const tomorrowWIB = addDaysISO(todayWIB, 1);
+  const plus14DaysWIB = addDaysISO(todayWIB, 14);
+
   return (
     <CrewRequestPortal
       divisions={divisionsRes.data ?? []}
       employees={employeesRes.data ?? []}
+      tomorrowWIB={tomorrowWIB}
+      plus14DaysWIB={plus14DaysWIB}
     />
   );
 }

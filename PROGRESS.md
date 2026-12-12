@@ -7,10 +7,10 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
 ## 1. Status Proyek Saat Ini
 
 - **Fase Aktif:** Seluruh Fase (Fase 0 – Fase 4) Tuntas — Siap Rilis Produksi
-- **Slice Terakhir Selesai:** Fase 4 / Item 4.1 (Production Hardening, Audit Responsivitas Mobile `375px–414px`, Dokumentasi Operasional `README.md`, & Verifikasi Build Produksi)
+- **Slice Terakhir Selesai:** Fase 4 / Item 4.3 (Keamanan PIN 4-Digit Portal Kru `/request`, Validasi H-1/H+14 WIB di RPC Supabase, Dropdown Jadwal Masuk `Tukar Shift`, Manajemen PIN `/settings`, & Tukar Shift Otomatis + Pengingat Crosscheck di Panel Approval SPV)
 - **Fokus Berikutnya:**
-  1. Eksekusi `supabase/schema.sql`, `supabase/seed.sql`, dan `supabase/migrations/20261212_crew_request_rls.sql` di proyek Supabase produksi.
-  2. Deploy ke Vercel dan bagikan tautan `/request` ke grup WhatsApp kru TSM Rungkut.
+  1. Eksekusi `supabase/schema.sql`, `supabase/seed.sql`, `supabase/migrations/20261212_crew_request_rls.sql`, dan `supabase/migrations/20261212_crew_pin_security.sql` di proyek Supabase produksi.
+  2. Atur PIN awal kru di `/settings`, deploy ke Vercel, dan bagikan tautan `/request` ke grup WhatsApp kru TSM Rungkut.
 
 ---
 
@@ -47,7 +47,8 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
 ### Fase 4: Portal Pengajuan Kru, Production Hardening & Dokumentasi Rilis
 
 - [x] **4.1 Production Hardening, Audit & Dokumentasi Rilis:** Audit responsivitas mobile (`375px–414px`) seluruh rute (`/`, `/schedule/[id]`, `/analytics`, `/settings`, `/request`, `/login`) untuk mencegah overflow horizontal (`min-w-0`, wrapping tab/tombol header, lebar sticky column optimal), audit konsistensi copy bahasa Indonesia, verifikasi `tsc --noEmit` & `npm run build`, serta penyusunan panduan operasional lengkap di `README.md`.
-- [x] **4.2 Portal Pengajuan Libur & Tukar Shift Kru:** Portal pengajuan publik mobile-first (`/request`, dikecualikan dari login di `lib/supabase/middleware.ts`), migrasi RLS `anon` (`supabase/migrations/20261212_crew_request_rls.sql`), form pengajuan `OFF_REQUEST` & `SHIFT_SWAP` beserta daftar status pengajuan terbaru, serta `ShiftRequestsPanel` di `/schedule/[id]` (Setujui `OFF_REQUEST` otomatis memperbarui sel ke `OFF` dan memicu auto-fill engine).
+- [x] **4.2 Portal Pengajuan Libur & Tukar Shift Kru:** Portal pengajuan publik mobile-first (`/request`, dikecualikan dari login di `lib/supabase/middleware.ts`), migrasi RLS `anon` (`supabase/migrations/20261212_crew_request_rls.sql`), form pengajuan `OFF_REQUEST` & `SHIFT_SWAP` beserta daftar status pengajuan terbaru, serta `ShiftRequestsPanel` di `/schedule/[id]`.
+- [x] **4.3 Keamanan PIN, Validasi Tanggal WIB & Approval Tukar Shift:** Migrasi `supabase/migrations/20261212_crew_pin_security.sql` (`employees.pin_code`, `REVOKE SELECT (pin_code)` dari `anon`, pencabutan `INSERT` langsung `anon` ke `shift_requests`, serta RPC `SECURITY DEFINER` `get_crew_swappable_dates` dan `submit_verified_shift_request` dengan batas H-1/H+14 WIB); pembaruan `/request` (verifikasi PIN 4-digit, batas `min`/`max` WIB untuk `Request OFF`, dropdown jadwal masuk `>= H+1` untuk `Tukar Shift`), manajemen PIN kru di `/settings` (ubah manual + acak PIN cepat), serta badge `Crosscheck ke Rekan Pengganti` & pertukaran atomik `shift_code`/`branch_code` (termasuk fallback `'OFF'` bila rekan belum punya entri) saat SPV menyetujui `SHIFT_SWAP`.
 
 ---
 
@@ -69,8 +70,8 @@ Agar _AI coding agent_ di sesi berikutnya tidak mengulang diskusi atau menyimpan
 5. **Visual & Ekspor:**
    - Menggunakan palet _Soft Tinted Badges_ (bukan warna primer terang) dan merender ekspor PNG untuk Area Manager melalui kontainer terpisah berlebar tetap `1200px`.
    - Sistem desain _marketing_ ber-padding besar (seperti monday.com/Skylearn) ditolak karena tidak sesuai untuk matriks data padat.
-6. **Portal Kru Tanpa Login (`/request`):**
-   - Diputuskan menggunakan akses publik terbatas berbasis RLS `anon` (`supabase/migrations/20261212_crew_request_rls.sql`) pada halaman `/request` sehingga kru tidak perlu mengelola akun login terpisah, sementara `schedules` dan `shift_entries` tetap tertutup sepenuhnya bagi non-SPV.
+6. **Portal Kru Tanpa Login (`/request`) dengan Verifikasi PIN:**
+   - Diputuskan menggunakan akses publik terbatas berbasis RLS `anon` (`supabase/migrations/20261212_crew_request_rls.sql` & `20261212_crew_pin_security.sql`) pada halaman `/request`. Kolom `employees.pin_code` dicabut hak bacanya dari `anon` (`REVOKE SELECT (pin_code)`) dan pengajuan wajib melalui RPC `SECURITY DEFINER` `submit_verified_shift_request` + `get_crew_swappable_dates` agar verifikasi PIN 4-digit, batas tanggal WIB (`>= H+1`), dan kepemilikan shift kerja tidak dapat dibypass dari sisi klien. `schedules` dan `shift_entries` tetap tertutup dari query langsung role `anon`.
 
 ---
 

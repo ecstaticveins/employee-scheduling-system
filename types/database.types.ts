@@ -114,6 +114,7 @@ export type Database = {
           is_backup: boolean
           jobdesk: string
           name: string
+          pin_code: string
           sort_order: number
         }
         ComputedFields: never
@@ -126,6 +127,7 @@ export type Database = {
           is_backup?: boolean
           jobdesk: string
           name: string
+          pin_code?: string
           sort_order: number
         }
         Update: {
@@ -137,6 +139,7 @@ export type Database = {
           is_backup?: boolean
           jobdesk?: string
           name?: string
+          pin_code?: string
           sort_order?: number
         }
         Relationships: [
@@ -299,7 +302,26 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      get_crew_swappable_dates: {
+        Args: { p_employee_id: string }
+        Returns: {
+          branch_code: string
+          schedule_status: string
+          shift_code: string
+          shift_date: string
+        }[]
+      }
+      submit_verified_shift_request: {
+        Args: {
+          p_employee_id: string
+          p_pin_code: string
+          p_reason: string
+          p_request_type: string
+          p_target_date: string
+          p_target_employee_id: string
+        }
+        Returns: string
+      }
     }
     Enums: {
       [_ in never]: never

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeftRight,
   CalendarOff,
   Check,
@@ -14,9 +15,9 @@ import {
 import { resolveShiftRequestAction } from "@/app/(dashboard)/schedule/actions";
 import { formatIndonesianDate, getIndonesianDayName } from "@/lib/date-utils";
 import {
-  entryMapKey,
   useScheduleStore,
   type EmployeeRow,
+  type StoreShiftEntry,
 } from "@/store/useScheduleStore";
 import type { Tables } from "@/types/database.types";
 
@@ -56,8 +57,12 @@ export function ShiftRequestsPanel({
     setProcessingId(request.id);
 
     startTransition(async () => {
+      const storeBefore = useScheduleStore.getState();
+      await storeBefore.retrySync();
+
       const result = await resolveShiftRequestAction({
         requestId: request.id,
+        scheduleId: storeBefore.schedule?.id,
         status: decision,
       });
 
@@ -91,6 +96,7 @@ export function ShiftRequestsPanel({
           shiftDate: request.target_date,
           shiftCode: "OFF",
         });
+        await useScheduleStore.getState().retrySync();
 
         setFeedback({
           type: "success",
@@ -99,51 +105,32 @@ export function ShiftRequestsPanel({
         return;
       }
 
-      // SHIFT_SWAP approved: swap entries on target_date if at least one is already scheduled
+      // SHIFT_SWAP approved: sync swapped shift_entries returned from server action
       if (request.request_type === "SHIFT_SWAP" && request.target_employee_id) {
-        const entryA =
-          store.entries[entryMapKey(request.employee_id, request.target_date)];
-        const entryB =
-          store.entries[
-            entryMapKey(request.target_employee_id, request.target_date)
-          ];
         const partnerName =
           employeeMap.get(request.target_employee_id)?.name ?? "Rekan";
+        const swappedRows = result.data?.swappedEntries ?? [];
 
-        if (entryA?.shift_code || entryB?.shift_code) {
-          if (entryB?.shift_code) {
-            store.setCellShift({
-              employeeId: request.employee_id,
-              shiftDate: request.target_date,
-              shiftCode: entryB.shift_code,
-              branchCode: entryB.branch_code,
-            });
-          } else {
-            store.clearCellShift(request.employee_id, request.target_date);
-          }
+        if (swappedRows.length > 0 && store.schedule) {
+          const normalizedEntries: StoreShiftEntry[] = swappedRows.map((row) => ({
+            schedule_id: row.schedule_id,
+            employee_id: row.employee_id,
+            shift_date: row.shift_date,
+            shift_code: row.shift_code,
+            branch_code: row.branch_code ?? store.homeBranchCode,
+            is_auto_filled: Boolean(row.is_auto_filled),
+          }));
 
-          if (entryA?.shift_code) {
-            store.setCellShift({
-              employeeId: request.target_employee_id,
-              shiftDate: request.target_date,
-              shiftCode: entryA.shift_code,
-              branchCode: entryA.branch_code,
-            });
-          } else {
-            store.clearCellShift(
-              request.target_employee_id,
-              request.target_date
-            );
-          }
+          store.syncExternalEntries(normalizedEntries);
 
           setFeedback({
             type: "success",
-            message: `Tukar shift ${requesterName} ↔ ${partnerName} (${request.target_date}) disetujui dan langsung ditukar di matriks.`,
+            message: `Tukar shift ${requesterName} ↔ ${partnerName} (${request.target_date}) disetujui dan langsung diperbarui di matriks & database.`,
           });
         } else {
           setFeedback({
             type: "success",
-            message: `Tukar shift ${requesterName} ↔ ${partnerName} (${request.target_date}) disetujui. Isi shift kedua kru di matriks jika belum terisi.`,
+            message: `Tukar shift ${requesterName} ↔ ${partnerName} (${request.target_date}) disetujui. Belum ada entri shift pada tanggal tersebut di matriks.`,
           });
         }
       }
@@ -262,6 +249,13 @@ export function ShiftRequestsPanel({
                       {getIndonesianDayName(req.target_date)},{" "}
                       {formatIndonesianDate(req.target_date)}
                     </span>
+
+                    {req.request_type === "SHIFT_SWAP" && (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-status-amber-text/20 bg-status-amber-bg px-2 py-0.5 text-[11px] font-semibold text-status-amber-text">
+                        <AlertTriangle className="h-3 w-3 shrink-0" />
+                        <span>Crosscheck ke Rekan Pengganti</span>
+                      </span>
+                    )}
                   </div>
 
                   {req.reason && (

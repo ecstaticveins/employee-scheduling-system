@@ -11,6 +11,8 @@ import {
 } from "../schedule-engine";
 import {
   formatIndonesianDateRange,
+  formatIndonesianShortDate,
+  getTodayWIBISO,
   getWeekDatesISO,
   isMondayISO,
 } from "../date-utils";
@@ -97,6 +99,12 @@ describe("date-utils", () => {
       formatIndonesianDateRange("2026-12-28", "2027-01-03"),
       "28 Desember 2026 – 3 Januari 2027"
     );
+  });
+
+  it("computes WIB dates across UTC midnight and formats short dates", () => {
+    const utcEvening = new Date("2026-12-12T18:30:00Z"); // 2026-12-13 01:30 WIB
+    assert.equal(getTodayWIBISO(utcEvening), "2026-12-13");
+    assert.equal(formatIndonesianShortDate("2026-12-14"), "14 Des 2026");
   });
 });
 

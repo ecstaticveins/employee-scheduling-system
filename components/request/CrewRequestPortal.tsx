@@ -9,6 +9,7 @@ import {
   CalendarOff,
   CheckCircle2,
   Clock,
+  KeyRound,
   Loader2,
   RefreshCw,
   Send,
@@ -16,8 +17,8 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
-  addDaysISO,
   formatIndonesianDate,
+  formatIndonesianShortDate,
   getIndonesianDayName,
 } from "@/lib/date-utils";
 
@@ -45,15 +46,14 @@ interface ShiftRequestItem {
   created_at: string;
 }
 
-const STORAGE_KEY = "xxi_crew_request_employee_id";
-
-function getTomorrowLocalISO(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return addDaysISO(`${y}-${m}-${d}`, 1);
+interface SwappableDateOption {
+  shift_date: string;
+  shift_code: string;
+  branch_code: string;
+  schedule_status: string;
 }
+
+const STORAGE_KEY = "xxi_crew_request_employee_id";
 
 function getStatusDisplay(status: string): {
   label: string;
@@ -82,20 +82,44 @@ function getStatusDisplay(status: string): {
   }
 }
 
+function formatSwappableDateLabel(item: SwappableDateOption): string {
+  const dayName = getIndonesianDayName(item.shift_date);
+  const shortDate = formatIndonesianShortDate(item.shift_date);
+  const branchTag =
+    item.branch_code && item.branch_code.toUpperCase() !== "TSM"
+      ? ` (${item.branch_code})`
+      : "";
+  return `${dayName}, ${shortDate} — Shift ${item.shift_code}${branchTag}`;
+}
+
 export function CrewRequestPortal({
   divisions,
   employees,
+  tomorrowWIB,
+  plus14DaysWIB,
 }: {
   divisions: PublicDivision[];
   employees: PublicEmployee[];
+  tomorrowWIB: string;
+  plus14DaysWIB: string;
 }) {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
+  const [pinCode, setPinCode] = useState("");
   const [requestType, setRequestType] = useState<"OFF_REQUEST" | "SHIFT_SWAP">(
     "OFF_REQUEST"
   );
   const [targetEmployeeId, setTargetEmployeeId] = useState("");
-  const [targetDate, setTargetDate] = useState("");
+  const [offTargetDate, setOffTargetDate] = useState(tomorrowWIB);
+  const [swapTargetDate, setSwapTargetDate] = useState("");
   const [reason, setReason] = useState("");
+
+  const [swappableDates, setSwappableDates] = useState<SwappableDateOption[]>(
+    []
+  );
+  const [isLoadingSwappableDates, setIsLoadingSwappableDates] = useState(false);
+  const [swappableDatesError, setSwappableDatesError] = useState<string | null>(
+    null
+  );
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formFeedback, setFormFeedback] = useState<{
@@ -165,7 +189,6 @@ export function CrewRequestPortal({
   }, [regularEmployees, selectedEmployee]);
 
   useEffect(() => {
-    setTargetDate(getTomorrowLocalISO());
     try {
       const savedId = window.localStorage.getItem(STORAGE_KEY);
       if (savedId && employeeMap.has(savedId)) {
@@ -211,6 +234,48 @@ export function CrewRequestPortal({
     }
   }, []);
 
+  const loadSwappableDates = useCallback(async (employeeId: string) => {
+    if (!employeeId) {
+      setSwappableDates([]);
+      setSwapTargetDate("");
+      setSwappableDatesError(null);
+      return;
+    }
+
+    setIsLoadingSwappableDates(true);
+    setSwappableDatesError(null);
+
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("get_crew_swappable_dates", {
+        p_employee_id: employeeId,
+      });
+
+      if (error) {
+        setSwappableDates([]);
+        setSwapTargetDate("");
+        setSwappableDatesError(
+          "Gagal memuat jadwal masuk mendatang. Coba muat ulang halaman."
+        );
+        return;
+      }
+
+      const items = (data ?? []) as SwappableDateOption[];
+      setSwappableDates(items);
+      setSwapTargetDate((prev) =>
+        items.some((item) => item.shift_date === prev) ? prev : ""
+      );
+    } catch {
+      setSwappableDates([]);
+      setSwapTargetDate("");
+      setSwappableDatesError(
+        "Terjadi kesalahan jaringan saat memuat jadwal masuk."
+      );
+    } finally {
+      setIsLoadingSwappableDates(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (selectedEmployeeId) {
       try {
@@ -224,6 +289,16 @@ export function CrewRequestPortal({
     }
   }, [selectedEmployeeId, loadHistory]);
 
+  useEffect(() => {
+    if (requestType === "SHIFT_SWAP" && selectedEmployeeId) {
+      void loadSwappableDates(selectedEmployeeId);
+    } else if (!selectedEmployeeId) {
+      setSwappableDates([]);
+      setSwapTargetDate("");
+      setSwappableDatesError(null);
+    }
+  }, [requestType, selectedEmployeeId, loadSwappableDates]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormFeedback(null);
@@ -236,10 +311,45 @@ export function CrewRequestPortal({
       return;
     }
 
-    if (!targetDate) {
+    if (!/^\d{4}$/.test(pinCode.trim())) {
       setFormFeedback({
         type: "error",
-        message: "Pilih tanggal target pengajuan.",
+        message:
+          "Masukkan PIN 4 digit angka kamu sebelum mengirim pengajuan.",
+      });
+      return;
+    }
+
+    const effectiveTargetDate =
+      requestType === "OFF_REQUEST" ? offTargetDate : swapTargetDate;
+
+    if (!effectiveTargetDate) {
+      setFormFeedback({
+        type: "error",
+        message:
+          requestType === "SHIFT_SWAP"
+            ? "Pilih tanggal jadwal masuk yang ingin ditukar."
+            : "Pilih tanggal target pengajuan.",
+      });
+      return;
+    }
+
+    if (effectiveTargetDate < tomorrowWIB) {
+      setFormFeedback({
+        type: "error",
+        message: "Pengajuan minimal dilakukan H-1 sebelum tanggal shift.",
+      });
+      return;
+    }
+
+    if (
+      requestType === "OFF_REQUEST" &&
+      effectiveTargetDate > plus14DaysWIB
+    ) {
+      setFormFeedback({
+        type: "error",
+        message:
+          "Pengajuan Request OFF hanya tersedia hingga 14 hari ke depan (H+14 WIB).",
       });
       return;
     }
@@ -259,39 +369,54 @@ export function CrewRequestPortal({
         });
         return;
       }
+      if (!swappableDates.some((d) => d.shift_date === effectiveTargetDate)) {
+        setFormFeedback({
+          type: "error",
+          message:
+            "Tukar shift hanya bisa diajukan pada hari kamu terjadwal masuk kerja.",
+        });
+        return;
+      }
     }
 
     setIsSubmitting(true);
 
     try {
       const supabase = createClient();
-      const { error } = await supabase.from("shift_requests").insert({
-        employee_id: selectedEmployeeId,
-        request_type: requestType,
-        target_date: targetDate,
-        target_employee_id:
+      const { error } = await supabase.rpc("submit_verified_shift_request", {
+        p_employee_id: selectedEmployeeId,
+        p_pin_code: pinCode.trim(),
+        p_request_type: requestType,
+        p_target_date: effectiveTargetDate,
+        p_target_employee_id:
           requestType === "SHIFT_SWAP" ? targetEmployeeId : null,
-        reason: reason.trim() || null,
-        status: "PENDING",
+        p_reason: reason.trim() || null,
       });
 
       if (error) {
+        const msg =
+          error.code === "P0001" && error.message
+            ? error.message
+            : error.message && !/fetch|network|jwt|schema/i.test(error.message)
+              ? error.message
+              : "Gagal mengirim pengajuan. Periksa data isian atau coba lagi.";
         setFormFeedback({
           type: "error",
-          message:
-            "Gagal mengirim pengajuan. Periksa data isian atau coba lagi.",
+          message: msg,
         });
         return;
       }
 
+      setPinCode("");
       setReason("");
       if (requestType === "SHIFT_SWAP") {
         setTargetEmployeeId("");
+        setSwapTargetDate("");
       }
       setFormFeedback({
         type: "success",
         message:
-          "Pengajuan berhasil dikirim ke SPV! Pantau status persetujuannya di bawah.",
+          "Pengajuan berhasil diverifikasi dan dikirim ke SPV! Pantau status persetujuannya di bawah.",
       });
       await loadHistory(selectedEmployeeId);
     } catch {
@@ -304,12 +429,12 @@ export function CrewRequestPortal({
     }
   }
 
-  let formattedTargetDatePreview: string | null = null;
-  if (targetDate) {
+  let formattedOffDatePreview: string | null = null;
+  if (requestType === "OFF_REQUEST" && offTargetDate) {
     try {
-      formattedTargetDatePreview = `${getIndonesianDayName(targetDate)}, ${formatIndonesianDate(targetDate)}`;
+      formattedOffDatePreview = `${getIndonesianDayName(offTargetDate)}, ${formatIndonesianDate(offTargetDate)}`;
     } catch {
-      formattedTargetDatePreview = null;
+      formattedOffDatePreview = null;
     }
   }
 
@@ -329,9 +454,10 @@ export function CrewRequestPortal({
               Pengajuan Libur &amp; Tukar Shift
             </h1>
             <p className="mt-1 text-[13px] leading-snug text-ink-secondary">
-              Ajukan tanggal <span className="font-semibold">OFF</span> atau{" "}
-              <span className="font-semibold">Tukar Shift</span> langsung tanpa
-              login. Status persetujuan SPV otomatis muncul di halaman ini.
+              Ajukan <span className="font-semibold">Request OFF</span> atau{" "}
+              <span className="font-semibold">Tukar Shift</span> dengan
+              verifikasi PIN 4 digit. Minimal pengajuan{" "}
+              <span className="font-semibold">H-1 WIB</span>.
             </p>
           </div>
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
@@ -379,6 +505,8 @@ export function CrewRequestPortal({
             value={selectedEmployeeId}
             onChange={(e) => {
               setSelectedEmployeeId(e.target.value);
+              setPinCode("");
+              setSwapTargetDate("");
               if (e.target.value === targetEmployeeId) {
                 setTargetEmployeeId("");
               }
@@ -399,6 +527,37 @@ export function CrewRequestPortal({
           </select>
         </div>
 
+        {/* Verifikasi PIN 4 Digit */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="crew-pin-code"
+            className="flex items-center gap-1.5 text-[13px] font-semibold text-ink"
+          >
+            <KeyRound className="h-3.5 w-3.5 text-brand" />
+            <span>PIN Keamanan (4 Digit Angka)</span>
+          </label>
+          <input
+            id="crew-pin-code"
+            type="password"
+            inputMode="numeric"
+            pattern="[0-9]{4}"
+            maxLength={4}
+            autoComplete="off"
+            required
+            disabled={isSubmitting}
+            value={pinCode}
+            onChange={(e) =>
+              setPinCode(e.target.value.replace(/\D/g, "").slice(0, 4))
+            }
+            placeholder="••••"
+            className="h-11 w-full rounded-lg border border-border-subtle bg-card px-3 font-mono text-[16px] tracking-[0.3em] text-ink placeholder:tracking-widest placeholder:text-ink-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+          />
+          <p className="text-[11.5px] text-ink-secondary">
+            Lupa atau belum tahu PIN pribadi? Hubungi SPV TSM Rungkut untuk cek
+            atau reset PIN di Master Data.
+          </p>
+        </div>
+
         {/* Pilih Jenis Pengajuan */}
         <div className="space-y-1.5">
           <span className="block text-[13px] font-semibold text-ink">
@@ -408,7 +567,10 @@ export function CrewRequestPortal({
             <button
               type="button"
               disabled={isSubmitting}
-              onClick={() => setRequestType("OFF_REQUEST")}
+              onClick={() => {
+                setRequestType("OFF_REQUEST");
+                setFormFeedback(null);
+              }}
               className={`flex min-h-[48px] items-center justify-center gap-2 rounded-lg border px-3 py-2 text-[13.5px] font-semibold transition-colors ${
                 requestType === "OFF_REQUEST"
                   ? "border-brand bg-brand-soft text-brand ring-1 ring-brand/30"
@@ -422,7 +584,10 @@ export function CrewRequestPortal({
             <button
               type="button"
               disabled={isSubmitting}
-              onClick={() => setRequestType("SHIFT_SWAP")}
+              onClick={() => {
+                setRequestType("SHIFT_SWAP");
+                setFormFeedback(null);
+              }}
               className={`flex min-h-[48px] items-center justify-center gap-2 rounded-lg border px-3 py-2 text-[13.5px] font-semibold transition-colors ${
                 requestType === "SHIFT_SWAP"
                   ? "border-brand bg-brand-soft text-brand ring-1 ring-brand/30"
@@ -435,63 +600,139 @@ export function CrewRequestPortal({
           </div>
         </div>
 
-        {/* Pilih Rekan Pengganti (khusus Tukar Shift) */}
-        {requestType === "SHIFT_SWAP" && (
+        {/* Mode OFF_REQUEST: Input Tanggal Terbatas H+1 s/d H+14 WIB */}
+        {requestType === "OFF_REQUEST" ? (
           <div className="space-y-1.5">
             <label
-              htmlFor="crew-swap-target-select"
+              htmlFor="crew-target-date"
               className="block text-[13px] font-semibold text-ink"
             >
-              Rekan Pengganti
+              Tanggal Libur yang Diajukan
             </label>
-            <select
-              id="crew-swap-target-select"
+            <input
+              id="crew-target-date"
+              type="date"
+              min={tomorrowWIB}
+              max={plus14DaysWIB}
               required
-              disabled={isSubmitting || !selectedEmployeeId}
-              value={targetEmployeeId}
-              onChange={(e) => setTargetEmployeeId(e.target.value)}
-              className="h-11 w-full rounded-lg border border-border-subtle bg-card pl-3 text-[14px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-sunken"
-            >
-              <option value="">
-                {selectedEmployeeId
-                  ? "— Pilih Rekan Pengganti —"
-                  : "Pilih nama Anda dulu"}
-              </option>
-              {swapCandidates.map((emp) => {
-                const divName = divisionMap.get(emp.division_id)?.name ?? "";
-                return (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.name} ({divName})
-                  </option>
-                );
-              })}
-            </select>
+              disabled={isSubmitting}
+              value={offTargetDate}
+              onChange={(e) => setOffTargetDate(e.target.value)}
+              className="h-11 w-full rounded-lg border border-border-subtle bg-card px-3 font-mono text-[14px] text-ink tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11.5px] text-ink-secondary">
+              {formattedOffDatePreview && (
+                <span className="font-mono">
+                  Hari:{" "}
+                  <strong className="text-ink">{formattedOffDatePreview}</strong>
+                </span>
+              )}
+              <span className="font-mono text-ink-muted tabular-nums">
+                Batas WIB: {tomorrowWIB} s/d {plus14DaysWIB}
+              </span>
+            </div>
           </div>
-        )}
+        ) : (
+          <>
+            {/* Mode SHIFT_SWAP: Dropdown Khusus Tanggal Terjadwal Masuk >= H+1 WIB */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="crew-swap-date-select"
+                  className="block text-[13px] font-semibold text-ink"
+                >
+                  Tanggal Shift Masuk yang Ditukar
+                </label>
+                {selectedEmployeeId && (
+                  <button
+                    type="button"
+                    disabled={isLoadingSwappableDates || isSubmitting}
+                    onClick={() => void loadSwappableDates(selectedEmployeeId)}
+                    className="inline-flex items-center gap-1 text-[11.5px] font-medium text-brand hover:underline disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${isLoadingSwappableDates ? "animate-spin" : ""}`}
+                    />
+                    <span>Muat ulang</span>
+                  </button>
+                )}
+              </div>
 
-        {/* Tanggal Target */}
-        <div className="space-y-1.5">
-          <label
-            htmlFor="crew-target-date"
-            className="block text-[13px] font-semibold text-ink"
-          >
-            Tanggal yang Diajukan
-          </label>
-          <input
-            id="crew-target-date"
-            type="date"
-            required
-            disabled={isSubmitting}
-            value={targetDate}
-            onChange={(e) => setTargetDate(e.target.value)}
-            className="h-11 w-full rounded-lg border border-border-subtle bg-card px-3 font-mono text-[14px] text-ink tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-          />
-          {formattedTargetDatePreview && (
-            <p className="font-mono text-[11.5px] text-ink-secondary">
-              Hari: <strong className="text-ink">{formattedTargetDatePreview}</strong>
-            </p>
-          )}
-        </div>
+              {!selectedEmployeeId ? (
+                <div className="rounded-lg border border-dashed border-border-strong bg-sunken/70 px-3 py-2.5 text-[12.5px] text-ink-secondary">
+                  Pilih nama Anda di atas untuk melihat daftar hari masuk
+                  mendatang yang bisa ditukar.
+                </div>
+              ) : isLoadingSwappableDates ? (
+                <div className="flex h-11 items-center gap-2 rounded-lg border border-border-subtle bg-sunken/50 px-3 text-[13px] text-ink-secondary">
+                  <Loader2 className="h-4 w-4 animate-spin text-brand" />
+                  <span>Memeriksa jadwal masuk Anda...</span>
+                </div>
+              ) : swappableDatesError ? (
+                <div className="rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2.5 text-[12.5px] text-status-danger-text">
+                  {swappableDatesError}
+                </div>
+              ) : swappableDates.length === 0 ? (
+                <div className="rounded-lg border border-status-amber-text/20 bg-status-amber-bg px-3 py-2.5 text-[12.5px] leading-snug text-status-amber-text">
+                  Belum ada jadwal masuk mendatang (minimal H-1 WIB) yang bisa
+                  ditukar untuk Anda saat ini.
+                </div>
+              ) : (
+                <select
+                  id="crew-swap-date-select"
+                  required
+                  disabled={isSubmitting}
+                  value={swapTargetDate}
+                  onChange={(e) => setSwapTargetDate(e.target.value)}
+                  className="h-11 w-full rounded-lg border border-border-subtle bg-card pl-3 font-mono text-[13.5px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                >
+                  <option value="">— Pilih Tanggal Shift Masuk —</option>
+                  {swappableDates.map((item) => (
+                    <option key={item.shift_date} value={item.shift_date}>
+                      {formatSwappableDateLabel(item)}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {/* Pilih Rekan Pengganti */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="crew-swap-target-select"
+                className="block text-[13px] font-semibold text-ink"
+              >
+                Rekan Pengganti
+              </label>
+              <select
+                id="crew-swap-target-select"
+                required
+                disabled={isSubmitting || !selectedEmployeeId}
+                value={targetEmployeeId}
+                onChange={(e) => setTargetEmployeeId(e.target.value)}
+                className="h-11 w-full rounded-lg border border-border-subtle bg-card pl-3 text-[14px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-sunken"
+              >
+                <option value="">
+                  {selectedEmployeeId
+                    ? "— Pilih Rekan Pengganti —"
+                    : "Pilih nama Anda dulu"}
+                </option>
+                {swapCandidates.map((emp) => {
+                  const divName = divisionMap.get(emp.division_id)?.name ?? "";
+                  return (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.name} ({divName})
+                    </option>
+                  );
+                })}
+              </select>
+              <p className="text-[11.5px] text-ink-secondary">
+                Pastikan sudah berkoordinasi dan sepakat dengan rekan pengganti
+                sebelum mengirim pengajuan.
+              </p>
+            </div>
+          </>
+        )}
 
         {/* Alasan Singkat */}
         <div className="space-y-1.5">
@@ -516,13 +757,19 @@ export function CrewRequestPortal({
 
         <button
           type="submit"
-          disabled={isSubmitting}
+          disabled={
+            isSubmitting ||
+            (requestType === "SHIFT_SWAP" &&
+              (!selectedEmployeeId ||
+                isLoadingSwappableDates ||
+                swappableDates.length === 0))
+          }
           className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 text-[14px] font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-65"
         >
           {isSubmitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Mengirim Pengajuan...</span>
+              <span>Memverifikasi &amp; Mengirim...</span>
             </>
           ) : (
             <>

@@ -260,9 +260,15 @@ export async function resetScheduleAction(
 
 export async function resolveShiftRequestAction(params: {
   requestId: string;
+  scheduleId?: string;
   status: "APPROVED" | "REJECTED";
-}): Promise<ActionResult<{ status: "APPROVED" | "REJECTED" }>> {
-  const { requestId, status } = params;
+}): Promise<
+  ActionResult<{
+    status: "APPROVED" | "REJECTED";
+    swappedEntries?: TablesInsert<"shift_entries">[];
+  }>
+> {
+  const { requestId, scheduleId, status } = params;
 
   if (status !== "APPROVED" && status !== "REJECTED") {
     return { error: "Status keputusan pengajuan tidak valid." };
@@ -277,6 +283,161 @@ export async function resolveShiftRequestAction(params: {
     return { error: "Sesi Anda telah berakhir. Silakan login kembali." };
   }
 
+  const { data: requestRow, error: requestFetchError } = await supabase
+    .from("shift_requests")
+    .select(
+      "id, employee_id, request_type, target_date, target_employee_id, status"
+    )
+    .eq("id", requestId)
+    .maybeSingle();
+
+  if (requestFetchError || !requestRow) {
+    return { error: "Data pengajuan kru tidak ditemukan." };
+  }
+
+  if (requestRow.status !== "PENDING") {
+    return {
+      error: `Pengajuan ini sudah berstatus ${requestRow.status}. Silakan muat ulang halaman.`,
+    };
+  }
+
+  let swappedEntries: TablesInsert<"shift_entries">[] | undefined;
+  let targetScheduleId = scheduleId?.trim() || "";
+
+  if (
+    status === "APPROVED" &&
+    requestRow.request_type === "SHIFT_SWAP" &&
+    requestRow.target_employee_id
+  ) {
+    if (!targetScheduleId) {
+      const { data: matchingSchedule } = await supabase
+        .from("schedules")
+        .select("id, status")
+        .lte("start_date", requestRow.target_date)
+        .gte("end_date", requestRow.target_date)
+        .maybeSingle();
+
+      targetScheduleId = matchingSchedule?.id ?? "";
+    }
+
+    if (targetScheduleId) {
+      const { data: scheduleRow } = await supabase
+        .from("schedules")
+        .select("id, status")
+        .eq("id", targetScheduleId)
+        .maybeSingle();
+
+      if (scheduleRow?.status === "APPROVED") {
+        return {
+          error:
+            "Jadwal sudah berstatus APPROVED (terkunci). Buka revisi terlebih dahulu sebelum menyetujui tukar shift.",
+        };
+      }
+
+      const { data: existingEntries, error: entriesError } = await supabase
+        .from("shift_entries")
+        .select("employee_id, shift_code, branch_code, is_auto_filled")
+        .eq("schedule_id", targetScheduleId)
+        .eq("shift_date", requestRow.target_date)
+        .in("employee_id", [
+          requestRow.employee_id,
+          requestRow.target_employee_id,
+        ]);
+
+      if (entriesError) {
+        return {
+          error: "Gagal membaca entri shift untuk menukar jadwal di database.",
+        };
+      }
+
+      const entryA = existingEntries?.find(
+        (e) => e.employee_id === requestRow.employee_id
+      );
+      const entryB = existingEntries?.find(
+        (e) => e.employee_id === requestRow.target_employee_id
+      );
+      const homeBranchCode = await getHomeBranchCode(supabase);
+      const rowsToUpsert: TablesInsert<"shift_entries">[] = [];
+
+      if (entryA?.shift_code && entryB?.shift_code) {
+        // Kedua kru sudah memiliki entri: tukar shift_code & branch_code
+        rowsToUpsert.push(
+          {
+            schedule_id: targetScheduleId,
+            employee_id: requestRow.employee_id,
+            shift_date: requestRow.target_date,
+            shift_code: entryB.shift_code,
+            branch_code: entryB.branch_code,
+            is_auto_filled: false,
+          },
+          {
+            schedule_id: targetScheduleId,
+            employee_id: requestRow.target_employee_id,
+            shift_date: requestRow.target_date,
+            shift_code: entryA.shift_code,
+            branch_code: entryA.branch_code,
+            is_auto_filled: false,
+          }
+        );
+      } else if (entryA?.shift_code) {
+        // Rekan pengganti belum punya entri: pindahkan shift pengaju ke rekan pengganti & ubah pengaju menjadi 'OFF'
+        rowsToUpsert.push(
+          {
+            schedule_id: targetScheduleId,
+            employee_id: requestRow.target_employee_id,
+            shift_date: requestRow.target_date,
+            shift_code: entryA.shift_code,
+            branch_code: entryA.branch_code,
+            is_auto_filled: false,
+          },
+          {
+            schedule_id: targetScheduleId,
+            employee_id: requestRow.employee_id,
+            shift_date: requestRow.target_date,
+            shift_code: "OFF",
+            branch_code: homeBranchCode,
+            is_auto_filled: false,
+          }
+        );
+      } else if (entryB?.shift_code) {
+        rowsToUpsert.push(
+          {
+            schedule_id: targetScheduleId,
+            employee_id: requestRow.employee_id,
+            shift_date: requestRow.target_date,
+            shift_code: entryB.shift_code,
+            branch_code: entryB.branch_code,
+            is_auto_filled: false,
+          },
+          {
+            schedule_id: targetScheduleId,
+            employee_id: requestRow.target_employee_id,
+            shift_date: requestRow.target_date,
+            shift_code: "OFF",
+            branch_code: homeBranchCode,
+            is_auto_filled: false,
+          }
+        );
+      }
+
+      if (rowsToUpsert.length > 0) {
+        const { error: upsertError } = await supabase
+          .from("shift_entries")
+          .upsert(rowsToUpsert, {
+            onConflict: "schedule_id,employee_id,shift_date",
+          });
+
+        if (upsertError) {
+          return {
+            error: "Gagal menyimpan pertukaran shift ke matriks jadwal.",
+          };
+        }
+
+        swappedEntries = rowsToUpsert;
+      }
+    }
+  }
+
   const { error } = await supabase
     .from("shift_requests")
     .update({ status })
@@ -286,5 +447,9 @@ export async function resolveShiftRequestAction(params: {
     return { error: "Gagal menyimpan keputusan pengajuan kru." };
   }
 
-  return { data: { status } };
+  if (targetScheduleId) {
+    revalidatePath(`/schedule/${targetScheduleId}`);
+  }
+
+  return { data: { status, swappedEntries } };
 }

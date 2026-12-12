@@ -197,6 +197,32 @@ export function formatIndonesianMonthLabel(monthStr: string): string {
   return `${INDONESIAN_MONTHS[monthIndex]} ${yearStr}`;
 }
 
+const INDONESIAN_SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agu",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+] as const;
+
+/**
+ * Formats a single 'YYYY-MM-DD' date with abbreviated month, e.g. "14 Des 2026".
+ */
+export function formatIndonesianShortDate(dateStr: string): string {
+  const date = parseISODateUTC(dateStr);
+  const day = date.getUTCDate();
+  const month = INDONESIAN_SHORT_MONTHS[date.getUTCMonth()];
+  const year = date.getUTCFullYear();
+  return `${day} ${month} ${year}`;
+}
+
 /**
  * Returns the current 'YYYY-MM' in Asia/Jakarta (WIB) timezone.
  * Call only on the client or after a dynamic boundary (`await io()` / `await cookies()`) on the server.
@@ -210,4 +236,21 @@ export function getCurrentMonthWIB(now: Date = new Date()): string {
   const year = parts.find((p) => p.type === "year")?.value ?? "2026";
   const month = parts.find((p) => p.type === "month")?.value ?? "01";
   return `${year}-${month}`;
+}
+
+/**
+ * Returns the current calendar date ('YYYY-MM-DD') in Asia/Jakarta (WIB) timezone.
+ * Call only on the client or after a dynamic boundary (`await io()` / `await cookies()`) on the server.
+ */
+export function getTodayWIBISO(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const year = parts.find((p) => p.type === "year")?.value ?? "2026";
+  const month = parts.find((p) => p.type === "month")?.value ?? "01";
+  const day = parts.find((p) => p.type === "day")?.value ?? "01";
+  return `${year}-${month}-${day}`;
 }

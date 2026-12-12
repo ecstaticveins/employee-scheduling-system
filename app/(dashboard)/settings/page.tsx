@@ -22,7 +22,7 @@ async function SettingsContent() {
     supabase
       .from("employees")
       .select(
-        "id, division_id, name, jobdesk, is_backup, default_shift, is_active, sort_order, created_at"
+        "id, division_id, name, jobdesk, is_backup, default_shift, is_active, sort_order, pin_code, created_at"
       )
       .order("sort_order", { ascending: true }),
     supabase

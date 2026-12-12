@@ -6,11 +6,13 @@ import {
   AlertCircle,
   Building2,
   CheckCircle2,
+  KeyRound,
   Loader2,
   Lock,
   Pencil,
   Plus,
   Power,
+  RefreshCw,
   Users,
   X,
 } from "lucide-react";
@@ -20,17 +22,17 @@ import {
   toggleBranchActiveAction,
   toggleEmployeeActiveAction,
   updateEmployeeAction,
+  updateEmployeePinAction,
 } from "@/app/(dashboard)/settings/actions";
-import type {
-  BranchRow,
-  DivisionRow,
-  EmployeeRow,
-} from "@/store/useScheduleStore";
+import type { BranchRow, DivisionRow } from "@/store/useScheduleStore";
+import type { Tables } from "@/types/database.types";
 import { getShiftBadgeStyle } from "@/components/schedule/ShiftBadge";
+
+type SettingsEmployeeRow = Tables<"employees">;
 
 interface SettingsManagerProps {
   divisions: DivisionRow[];
-  employees: EmployeeRow[];
+  employees: SettingsEmployeeRow[];
   branches: BranchRow[];
 }
 
@@ -44,6 +46,17 @@ interface EmployeeFormState {
   is_backup: boolean;
   default_shift: string;
   sort_order: number;
+  pin_code: string;
+}
+
+function generateRandomPin(exclude?: string): string {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const candidate = String(Math.floor(1000 + Math.random() * 9000));
+    if (candidate !== exclude && candidate !== "1234") {
+      return candidate;
+    }
+  }
+  return "4829";
 }
 
 export function SettingsManager({
@@ -99,10 +112,11 @@ export function SettingsManager({
       is_backup: false,
       default_shift: "",
       sort_order: nextOrder,
+      pin_code: generateRandomPin(),
     });
   }
 
-  function openEditEmployeeModal(emp: EmployeeRow) {
+  function openEditEmployeeModal(emp: SettingsEmployeeRow) {
     setModalError(null);
     setEmployeeModal({
       id: emp.id,
@@ -112,6 +126,7 @@ export function SettingsManager({
       is_backup: emp.is_backup,
       default_shift: emp.default_shift ?? "",
       sort_order: emp.sort_order,
+      pin_code: emp.pin_code || "1234",
     });
   }
 
@@ -120,6 +135,11 @@ export function SettingsManager({
     if (!employeeModal) return;
     setModalError(null);
 
+    if (!employeeModal.is_backup && !/^\d{4}$/.test(employeeModal.pin_code.trim())) {
+      setModalError("PIN portal kru wajib terdiri dari tepat 4 digit angka.");
+      return;
+    }
+
     const payload = {
       name: employeeModal.name,
       jobdesk: employeeModal.jobdesk,
@@ -127,6 +147,7 @@ export function SettingsManager({
       is_backup: employeeModal.is_backup,
       default_shift: employeeModal.default_shift || null,
       sort_order: Number(employeeModal.sort_order) || 1,
+      pin_code: employeeModal.pin_code.trim() || "1234",
     };
 
     startTransition(async () => {
@@ -149,7 +170,7 @@ export function SettingsManager({
     });
   }
 
-  function handleToggleEmployeeActive(emp: EmployeeRow) {
+  function handleToggleEmployeeActive(emp: SettingsEmployeeRow) {
     setFeedback(null);
     setPendingKey(`emp_${emp.id}`);
     startTransition(async () => {
@@ -164,6 +185,26 @@ export function SettingsManager({
         message: emp.is_active
           ? `${emp.name} dinonaktifkan. Riwayat shift lama tetap aman tersimpan.`
           : `${emp.name} diaktifkan kembali ke daftar kru aktif.`,
+      });
+      router.refresh();
+    });
+  }
+
+  function handleQuickRandomizePin(emp: SettingsEmployeeRow) {
+    if (emp.is_backup) return;
+    const nextPin = generateRandomPin(emp.pin_code);
+    setFeedback(null);
+    setPendingKey(`pin_${emp.id}`);
+    startTransition(async () => {
+      const result = await updateEmployeePinAction(emp.id, nextPin);
+      setPendingKey(null);
+      if (result.error) {
+        setFeedback({ type: "error", message: result.error });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        message: `PIN Portal baru untuk ${emp.name} berhasil disimpan: ${nextPin}`,
       });
       router.refresh();
     });
@@ -328,13 +369,14 @@ export function SettingsManager({
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[680px] border-collapse text-left">
+                  <table className="w-full min-w-[760px] border-collapse text-left">
                     <thead>
                       <tr className="border-b border-border-subtle bg-sunken text-[11px] font-bold uppercase tracking-wider text-ink-secondary">
                         <th className="w-16 px-3 py-2 text-center">Urut</th>
                         <th className="px-3 py-2">Nama Kru</th>
                         <th className="px-3 py-2">Jobdesk</th>
                         <th className="px-3 py-2">Tipe / Default Shift</th>
+                        <th className="px-3 py-2">PIN Portal</th>
                         <th className="px-3 py-2">Status</th>
                         <th className="px-3 py-2 text-right">Aksi</th>
                       </tr>
@@ -342,6 +384,7 @@ export function SettingsManager({
                     <tbody>
                       {members.map((emp) => {
                         const isRowPending = pendingKey === `emp_${emp.id}`;
+                        const isPinPending = pendingKey === `pin_${emp.id}`;
                         return (
                           <tr
                             key={emp.id}
@@ -382,6 +425,34 @@ export function SettingsManager({
                                 <span className="font-mono text-[11.5px] text-ink-muted">
                                   Reguler (Kosong)
                                 </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5">
+                              {emp.is_backup ? (
+                                <span className="font-mono text-[11.5px] text-ink-muted">
+                                  —
+                                </span>
+                              ) : (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-sunken px-2 py-0.5 font-mono text-[12px] font-bold tracking-wider text-ink tabular-nums">
+                                    <KeyRound className="h-3 w-3 text-ink-secondary" />
+                                    <span>{emp.pin_code}</span>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={isPending}
+                                    title={`Acak PIN baru untuk ${emp.name}`}
+                                    onClick={() => handleQuickRandomizePin(emp)}
+                                    className="inline-flex h-7 items-center gap-1 rounded-md border border-border-subtle bg-card px-2 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-sunken hover:text-ink disabled:opacity-50"
+                                  >
+                                    {isPinPending ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    ) : (
+                                      <RefreshCw className="h-3 w-3" />
+                                    )}
+                                    <span>Acak</span>
+                                  </button>
+                                </div>
                               )}
                             </td>
                             <td className="px-3 py-2.5">
@@ -819,6 +890,58 @@ export function SettingsManager({
                   </label>
                 </div>
               </div>
+
+              {!employeeModal.is_backup && (
+                <div className="space-y-1">
+                  <label
+                    htmlFor="emp-pin-code"
+                    className="flex items-center gap-1.5 text-[12.5px] font-medium text-ink"
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-brand" />
+                    <span>PIN Portal Kru (4 Digit Angka)</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="emp-pin-code"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]{4}"
+                      maxLength={4}
+                      required={!employeeModal.is_backup}
+                      disabled={isPending}
+                      value={employeeModal.pin_code}
+                      onChange={(e) =>
+                        setEmployeeModal({
+                          ...employeeModal,
+                          pin_code: e.target.value
+                            .replace(/\D/g, "")
+                            .slice(0, 4),
+                        })
+                      }
+                      placeholder="4 digit angka"
+                      className="h-9 flex-1 rounded-lg border border-border-subtle bg-card px-3 font-mono text-[13.5px] font-bold tracking-[0.2em] text-ink tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                    />
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() =>
+                        setEmployeeModal({
+                          ...employeeModal,
+                          pin_code: generateRandomPin(employeeModal.pin_code),
+                        })
+                      }
+                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-sunken px-3 text-[12.5px] font-semibold text-ink-secondary transition-colors hover:bg-card hover:text-ink disabled:opacity-50"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Acak PIN</span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-ink-secondary">
+                    Dipakai kru saat mengajukan libur / tukar shift di halaman{" "}
+                    <span className="font-mono">/request</span>.
+                  </p>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-3">
                 <button

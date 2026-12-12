@@ -1,0 +1,931 @@
+"use client";
+
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Coffee,
+  Loader2,
+  Lock,
+  RefreshCw,
+  Sparkles,
+  X,
+} from "lucide-react";
+import {
+  getIndonesianDayName,
+  getWeekDatesISO,
+  parseISODateUTC,
+} from "@/lib/date-utils";
+import {
+  calculateDailyHeadcount,
+  getAvailableBakingCrew,
+  validateScheduleWarnings,
+} from "@/lib/schedule-engine";
+import {
+  entryMapKey,
+  taskMapKey,
+  toEngineEmployees,
+  toEngineEntries,
+  useScheduleStore,
+  type BranchRow,
+  type DailyTaskRow,
+  type DivisionRow,
+  type EmployeeRow,
+  type ScheduleRow,
+  type ShiftEntryRow,
+} from "@/store/useScheduleStore";
+import { ShiftBadge } from "@/components/schedule/ShiftBadge";
+import {
+  QuickPicker,
+  type PickerAnchorRect,
+} from "@/components/schedule/QuickPicker";
+
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agu",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+] as const;
+
+function formatShortDate(dateStr: string): string {
+  const date = parseISODateUTC(dateStr);
+  return `${date.getUTCDate()} ${SHORT_MONTHS[date.getUTCMonth()]}`;
+}
+
+interface ScheduleMatrixProps {
+  schedule: ScheduleRow;
+  divisions: DivisionRow[];
+  employees: EmployeeRow[];
+  branches: BranchRow[];
+  initialEntries: ShiftEntryRow[];
+  initialDailyTasks: DailyTaskRow[];
+  previousSundayEntries: ShiftEntryRow[];
+  hasPreviousSchedule: boolean;
+}
+
+export function ScheduleMatrix({
+  schedule,
+  divisions,
+  employees,
+  branches,
+  initialEntries,
+  initialDailyTasks,
+  previousSundayEntries,
+  hasPreviousSchedule,
+}: ScheduleMatrixProps) {
+  const storeSchedule = useScheduleStore((s) => s.schedule);
+  const storeDivisions = useScheduleStore((s) => s.divisions);
+  const storeEmployees = useScheduleStore((s) => s.employees);
+  const storeBranches = useScheduleStore((s) => s.branches);
+  const homeBranchCode = useScheduleStore((s) => s.homeBranchCode);
+  const entries = useScheduleStore((s) => s.entries);
+  const dailyTasks = useScheduleStore((s) => s.dailyTasks);
+  const storePrevSundayEntries = useScheduleStore(
+    (s) => s.previousSundayEntries
+  );
+  const syncStatus = useScheduleStore((s) => s.syncStatus);
+  const syncError = useScheduleStore((s) => s.syncError);
+  const prompts = useScheduleStore((s) => s.prompts);
+
+  const initialize = useScheduleStore((s) => s.initialize);
+  const setCellShift = useScheduleStore((s) => s.setCellShift);
+  const clearCellShift = useScheduleStore((s) => s.clearCellShift);
+  const setBakingEmployee = useScheduleStore((s) => s.setBakingEmployee);
+  const dismissPrompt = useScheduleStore((s) => s.dismissPrompt);
+  const retrySync = useScheduleStore((s) => s.retrySync);
+
+  const serverSnapshotSignature = useMemo(() => {
+    const entrySig = initialEntries
+      .map(
+        (e) =>
+          `${e.employee_id}:${e.shift_date}:${e.shift_code}:${e.branch_code}:${e.is_auto_filled ? 1 : 0}`
+      )
+      .sort()
+      .join("|");
+    const taskSig = initialDailyTasks
+      .map((t) => `${t.task_date}:${t.task_name}:${t.employee_id ?? ""}`)
+      .sort()
+      .join("|");
+    return `${schedule.id}::${entrySig}::${taskSig}`;
+  }, [schedule.id, initialEntries, initialDailyTasks]);
+
+  useEffect(() => {
+    initialize({
+      schedule,
+      divisions,
+      employees,
+      branches,
+      entries: initialEntries,
+      dailyTasks: initialDailyTasks,
+      previousSundayEntries,
+      hasPreviousSchedule,
+    });
+  }, [
+    serverSnapshotSignature,
+    initialize,
+    schedule,
+    divisions,
+    employees,
+    branches,
+    initialEntries,
+    initialDailyTasks,
+    previousSundayEntries,
+    hasPreviousSchedule,
+  ]);
+
+  const activeDivisions =
+    storeDivisions.length > 0 ? storeDivisions : divisions;
+  const activeEmployees = useMemo(
+    () =>
+      (storeEmployees.length > 0 ? storeEmployees : employees).filter(
+        (emp) => emp.is_active
+      ),
+    [storeEmployees, employees]
+  );
+  const activeBranches = useMemo(
+    () =>
+      (storeBranches.length > 0 ? storeBranches : branches).filter(
+        (branch) => branch.is_active
+      ),
+    [storeBranches, branches]
+  );
+
+  const activeStartDate = storeSchedule?.start_date ?? schedule.start_date;
+  const isReadOnly = (storeSchedule?.status ?? schedule.status) === "APPROVED";
+  const weekDates = useMemo(
+    () => getWeekDatesISO(activeStartDate),
+    [activeStartDate]
+  );
+
+  const groupedDivisions = useMemo(() => {
+    const sortedDivs = [...activeDivisions].sort(
+      (a, b) => a.sort_order - b.sort_order
+    );
+    return sortedDivs
+      .map((division) => ({
+        division,
+        members: activeEmployees
+          .filter((emp) => emp.division_id === division.id)
+          .sort((a, b) => a.sort_order - b.sort_order),
+      }))
+      .filter((group) => group.members.length > 0);
+  }, [activeDivisions, activeEmployees]);
+
+  const orderedEmployees = useMemo(
+    () => groupedDivisions.flatMap((group) => group.members),
+    [groupedDivisions]
+  );
+
+  const employeeRowIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    orderedEmployees.forEach((emp, idx) => map.set(emp.id, idx));
+    return map;
+  }, [orderedEmployees]);
+
+  const employeeByIdMap = useMemo(
+    () => new Map(activeEmployees.map((emp) => [emp.id, emp])),
+    [activeEmployees]
+  );
+
+  const engineEmployees = useMemo(
+    () => toEngineEmployees(activeEmployees, activeDivisions),
+    [activeEmployees, activeDivisions]
+  );
+
+  const engineEntries = useMemo(() => toEngineEntries(entries), [entries]);
+
+  const enginePrevSundayEntries = useMemo(
+    () => toEngineEntries(storePrevSundayEntries),
+    [storePrevSundayEntries]
+  );
+
+  const dailyHeadcounts = useMemo(
+    () =>
+      calculateDailyHeadcount({
+        dates: weekDates,
+        employees: engineEmployees,
+        entries: engineEntries,
+        homeBranchCode,
+      }),
+    [weekDates, engineEmployees, engineEntries, homeBranchCode]
+  );
+
+  const warnings = useMemo(
+    () =>
+      validateScheduleWarnings({
+        dates: weekDates,
+        employees: engineEmployees,
+        entries: engineEntries,
+        homeBranchCode,
+        previousSundayEntries: enginePrevSundayEntries,
+      }),
+    [
+      weekDates,
+      engineEmployees,
+      engineEntries,
+      homeBranchCode,
+      enginePrevSundayEntries,
+    ]
+  );
+
+  const [warningsExpanded, setWarningsExpanded] = useState(false);
+  const [focusedCoord, setFocusedCoord] = useState<{
+    rowIdx: number;
+    colIdx: number;
+  } | null>(null);
+  const [pickerState, setPickerState] = useState<{
+    employee: EmployeeRow;
+    shiftDate: string;
+    rowIdx: number;
+    colIdx: number;
+    anchorRect: PickerAnchorRect | null;
+  } | null>(null);
+
+  const cellRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+
+  function registerCellRef(
+    rowIdx: number,
+    colIdx: number,
+    el: HTMLButtonElement | null
+  ) {
+    const key = `${rowIdx}_${colIdx}`;
+    if (el) {
+      cellRefs.current.set(key, el);
+    } else {
+      cellRefs.current.delete(key);
+    }
+  }
+
+  function focusCell(rowIdx: number, colIdx: number) {
+    const boundedRow = Math.max(
+      0,
+      Math.min(orderedEmployees.length - 1, rowIdx)
+    );
+    const boundedCol = Math.max(0, Math.min(weekDates.length - 1, colIdx));
+    const el = cellRefs.current.get(`${boundedRow}_${boundedCol}`);
+    if (el) {
+      el.focus();
+      setFocusedCoord({ rowIdx: boundedRow, colIdx: boundedCol });
+    }
+  }
+
+  function openPickerForCell(
+    employee: EmployeeRow,
+    shiftDate: string,
+    rowIdx: number,
+    colIdx: number,
+    buttonEl: HTMLButtonElement | null
+  ) {
+    setFocusedCoord({ rowIdx, colIdx });
+    if (isReadOnly) return;
+    const rect = buttonEl?.getBoundingClientRect();
+    setPickerState({
+      employee,
+      shiftDate,
+      rowIdx,
+      colIdx,
+      anchorRect: rect
+        ? {
+            top: rect.top,
+            bottom: rect.bottom,
+            left: rect.left,
+            right: rect.right,
+          }
+        : null,
+    });
+  }
+
+  function handleCellKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    employee: EmployeeRow,
+    shiftDate: string,
+    rowIdx: number,
+    colIdx: number
+  ) {
+    if (pickerState) return;
+
+    switch (event.key) {
+      case "ArrowUp":
+        event.preventDefault();
+        focusCell(rowIdx - 1, colIdx);
+        return;
+      case "ArrowDown":
+        event.preventDefault();
+        focusCell(rowIdx + 1, colIdx);
+        return;
+      case "ArrowLeft":
+        event.preventDefault();
+        focusCell(rowIdx, colIdx - 1);
+        return;
+      case "ArrowRight":
+        event.preventDefault();
+        focusCell(rowIdx, colIdx + 1);
+        return;
+      case "Backspace":
+      case "Delete":
+        event.preventDefault();
+        if (!isReadOnly) clearCellShift(employee.id, shiftDate);
+        return;
+      case "Enter":
+      case " ":
+        event.preventDefault();
+        if (!isReadOnly) {
+          openPickerForCell(
+            employee,
+            shiftDate,
+            rowIdx,
+            colIdx,
+            event.currentTarget
+          );
+        }
+        return;
+    }
+
+    if (isReadOnly) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+    const upper = event.key.toUpperCase();
+    if (upper === "P") {
+      event.preventDefault();
+      setCellShift({ employeeId: employee.id, shiftDate, shiftCode: "P" });
+    } else if (upper === "M") {
+      event.preventDefault();
+      setCellShift({ employeeId: employee.id, shiftDate, shiftCode: "M" });
+    } else if (upper === "S") {
+      event.preventDefault();
+      setCellShift({ employeeId: employee.id, shiftDate, shiftCode: "S" });
+    } else if (upper === "O") {
+      event.preventDefault();
+      setCellShift({ employeeId: employee.id, shiftDate, shiftCode: "OFF" });
+    } else if (upper === "X") {
+      event.preventDefault();
+      setCellShift({ employeeId: employee.id, shiftDate, shiftCode: "X" });
+    }
+  }
+
+  const pickerEntry = pickerState
+    ? entries[entryMapKey(pickerState.employee.id, pickerState.shiftDate)]
+    : undefined;
+
+  return (
+    <div className="space-y-3">
+      {/* Toolbar: Sync Indicator & Keyboard Shortcuts */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-card px-4 py-2.5">
+        <div className="flex items-center gap-2.5">
+          {syncStatus === "SAVING" && (
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-sunken px-2.5 py-1 text-[12px] font-medium text-ink-secondary">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" />
+              <span>Menyimpan...</span>
+            </span>
+          )}
+          {(syncStatus === "SAVED" || syncStatus === "IDLE") && (
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-shift-full-bg px-2.5 py-1 text-[12px] font-medium text-shift-full-text">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>Tersimpan otomatis</span>
+            </span>
+          )}
+          {syncStatus === "ERROR" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-shift-off-bg px-2.5 py-1 text-[12px] font-medium text-shift-off-text">
+                <AlertTriangle className="h-3.5 w-3.5" />
+                <span>{syncError ?? "Gagal menyimpan"}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void retrySync()}
+                className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-card px-2 py-1 text-[11.5px] font-semibold text-ink hover:bg-sunken"
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>Coba Lagi</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="hidden items-center gap-2 font-mono text-[11px] text-ink-muted md:flex">
+          {isReadOnly ? (
+            <span className="inline-flex items-center gap-1 font-sans font-semibold text-shift-full-text">
+              <Lock className="h-3.5 w-3.5" />
+              Mode Baca (APPROVED)
+            </span>
+          ) : (
+            <>
+              <span>Navigasi: ↑ ↓ ← →</span>
+              <span>·</span>
+              <span>Pintasan: P, M, S, O (OFF), X, Del</span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {isReadOnly && (
+        <div className="flex items-center gap-2 rounded-xl border border-shift-full-text/20 bg-shift-full-bg px-4 py-2.5 text-[12.5px] font-medium text-shift-full-text">
+          <Lock className="h-4 w-4 shrink-0" />
+          <span>
+            Jadwal ini berstatus <strong>APPROVED</strong> dan dikunci untuk
+            menjaga konsistensi. Klik <strong>Buka Revisi</strong> di header
+            jika Area Manager meminta perubahan.
+          </span>
+        </div>
+      )}
+
+      {/* Auto-Fill Prompts (Weekend choice & Monday prev-Sunday reminder) */}
+      {prompts.length > 0 && (
+        <div className="space-y-2">
+          {prompts.map((prompt) => (
+            <div
+              key={prompt.id}
+              className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-2.5 text-[12.5px] ${
+                prompt.type === "WEEKEND_CHOICE"
+                  ? "border-brand/30 bg-brand-soft text-ink"
+                  : "border-status-warn-text/20 bg-status-warn-bg text-status-warn-text"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {prompt.type === "WEEKEND_CHOICE" ? (
+                  <Sparkles className="h-4 w-4 shrink-0 text-brand" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                )}
+                <span className="font-medium">{prompt.message}</span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {prompt.type === "WEEKEND_CHOICE" && prompt.targetDate && (
+                  <>
+                    {(["HP/S", "P", "M", "S"] as const).map((code) => (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() =>
+                          setCellShift({
+                            employeeId: prompt.employeeId,
+                            shiftDate: prompt.targetDate!,
+                            shiftCode: code,
+                          })
+                        }
+                        className="rounded-md border border-border-subtle bg-card px-2.5 py-1 font-mono text-[11.5px] font-bold text-ink transition-colors hover:border-brand hover:text-brand"
+                      >
+                        {code}
+                      </button>
+                    ))}
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => dismissPrompt(prompt.id)}
+                  aria-label="Tutup pemberitahuan"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium opacity-80 hover:bg-card/60 hover:opacity-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>Abaikan</span>
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Non-blocking Guardrail Warnings */}
+      {warnings.length > 0 && (
+        <div className="rounded-xl border border-status-warn-text/20 bg-status-warn-bg px-4 py-2.5 text-status-warn-text">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[12.5px] font-semibold">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>
+                {warnings.length} Peringatan Operasional (Non-Blocking)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setWarningsExpanded((prev) => !prev)}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-semibold hover:bg-card/50"
+            >
+              <span>{warningsExpanded ? "Ringkas" : "Lihat Rincian"}</span>
+              {warningsExpanded ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+
+          {!warningsExpanded ? (
+            <p className="mt-1 truncate text-[12px] opacity-90">
+              {warnings[0].message}
+              {warnings.length > 1
+                ? ` (+${warnings.length - 1} peringatan lainnya)`
+                : ""}
+            </p>
+          ) : (
+            <ul className="mt-2 grid gap-1 text-[12px] sm:grid-cols-2">
+              {warnings.map((warning, idx) => (
+                <li
+                  key={`${warning.type}_${warning.date}_${warning.employeeId ?? idx}`}
+                  className="flex items-start gap-1.5"
+                >
+                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-status-warn-text" />
+                  <span>{warning.message}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* Schedule Matrix Grid */}
+      <div
+        className="overflow-x-auto rounded-xl border border-border-subtle bg-card"
+        style={{ boxShadow: "var(--shadow-card)" }}
+      >
+        <table className="w-full min-w-[980px] border-collapse text-left">
+          <thead>
+            <tr className="border-b border-border-subtle bg-sunken">
+              <th
+                scope="col"
+                className="sticky left-0 z-20 min-w-[190px] border-r border-border-subtle bg-sunken px-3 py-2.5 text-[11.5px] font-bold uppercase tracking-wider text-ink-secondary sm:min-w-[220px]"
+                style={{ boxShadow: "var(--shadow-sticky)" }}
+              >
+                Karyawan / Jobdesk
+              </th>
+              {weekDates.map((date) => (
+                <th
+                  key={date}
+                  scope="col"
+                  className="min-w-[104px] border-r border-border-subtle px-2 py-2 text-center"
+                >
+                  <div className="text-[12px] font-bold text-ink">
+                    {getIndonesianDayName(date)}
+                  </div>
+                  <div className="font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
+                    {formatShortDate(date)}
+                  </div>
+                </th>
+              ))}
+              <th
+                scope="col"
+                className="min-w-[98px] px-2.5 py-2 text-center text-[11.5px] font-bold uppercase tracking-wider text-ink-secondary"
+              >
+                Rekap
+              </th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {groupedDivisions.map(({ division, members }) => (
+              <Fragment key={division.id}>
+                <tr className="border-b border-border-subtle bg-banner">
+                  <th
+                    scope="rowgroup"
+                    className="sticky left-0 z-10 border-r border-border-subtle bg-banner px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-ink"
+                    style={{ boxShadow: "var(--shadow-sticky)" }}
+                  >
+                    {division.name}
+                  </th>
+                  <td
+                    colSpan={weekDates.length + 1}
+                    className="bg-banner px-3 py-1.5 text-[11px] font-medium text-ink-secondary"
+                  >
+                    {members.length} personel
+                  </td>
+                </tr>
+
+                {members.map((employee) => {
+                  const rowIdx = employeeRowIndexMap.get(employee.id) ?? 0;
+                  let masukCount = 0;
+                  let offCount = 0;
+
+                  for (const date of weekDates) {
+                    const cell = entries[entryMapKey(employee.id, date)];
+                    const code = cell?.shift_code.trim().toUpperCase() ?? "";
+                    if (!code || code === "X") continue;
+                    if (code === "OFF") {
+                      offCount += 1;
+                    } else {
+                      masukCount += 1;
+                    }
+                  }
+
+                  return (
+                    <tr
+                      key={employee.id}
+                      className="border-b border-border-subtle transition-colors hover:bg-canvas/60"
+                    >
+                      <th
+                        scope="row"
+                        className="sticky left-0 z-10 border-r border-border-subtle bg-card px-3 py-1.5 font-normal"
+                        style={{ boxShadow: "var(--shadow-sticky)" }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-[13px] font-semibold text-ink">
+                            {employee.name}
+                          </span>
+                          {employee.is_backup && (
+                            <span className="shrink-0 rounded bg-shift-x-bg px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-muted border border-border-subtle">
+                              BACKUP
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate text-[11px] text-ink-secondary">
+                          {employee.jobdesk}
+                        </div>
+                      </th>
+
+                      {weekDates.map((date, colIdx) => {
+                        const cell = entries[entryMapKey(employee.id, date)];
+                        const isFocused =
+                          focusedCoord?.rowIdx === rowIdx &&
+                          focusedCoord?.colIdx === colIdx;
+                        const isPickerTarget =
+                          pickerState?.employee.id === employee.id &&
+                          pickerState?.shiftDate === date;
+
+                        return (
+                          <td
+                            key={date}
+                            className="h-[42px] border-r border-border-subtle p-0 md:h-[38px]"
+                          >
+                            <button
+                              ref={(el) => registerCellRef(rowIdx, colIdx, el)}
+                              type="button"
+                              onFocus={() =>
+                                setFocusedCoord({ rowIdx, colIdx })
+                              }
+                              onClick={(e) =>
+                                openPickerForCell(
+                                  employee,
+                                  date,
+                                  rowIdx,
+                                  colIdx,
+                                  e.currentTarget
+                                )
+                              }
+                              onKeyDown={(e) =>
+                                handleCellKeyDown(
+                                  e,
+                                  employee,
+                                  date,
+                                  rowIdx,
+                                  colIdx
+                                )
+                              }
+                              aria-label={`${employee.name} ${getIndonesianDayName(date)} ${date}: ${cell?.shift_code || "Kosong"}`}
+                              className={`flex h-full w-full items-center justify-center px-1.5 transition-colors focus:outline-none ${
+                                isFocused || isPickerTarget
+                                  ? "ring-2 ring-inset ring-brand bg-brand-soft/40"
+                                  : "hover:bg-sunken/70"
+                              }`}
+                            >
+                              {cell?.shift_code ? (
+                                <ShiftBadge
+                                  shiftCode={cell.shift_code}
+                                  branchCode={cell.branch_code}
+                                  homeBranchCode={homeBranchCode}
+                                  isAutoFilled={cell.is_auto_filled}
+                                />
+                              ) : (
+                                <span className="font-mono text-[11px] text-ink-muted/60">
+                                  —
+                                </span>
+                              )}
+                            </button>
+                          </td>
+                        );
+                      })}
+
+                      <td className="px-2 py-1.5 text-center font-mono text-[11.5px] tabular-nums">
+                        <span className="font-semibold text-ink">
+                          {masukCount}M
+                        </span>
+                        <span className="mx-1 text-ink-muted">·</span>
+                        <span
+                          className={
+                            offCount > 0
+                              ? "font-semibold text-shift-off-text"
+                              : "text-ink-muted"
+                          }
+                        >
+                          {offCount} OFF
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </Fragment>
+            ))}
+
+            {/* Daily Task Row: BAKING (CAFE) */}
+            <tr className="border-b border-border-subtle bg-shift-p-bg/35">
+              <th
+                scope="row"
+                className="sticky left-0 z-10 border-r border-border-subtle bg-card px-3 py-2"
+                style={{ boxShadow: "var(--shadow-sticky)" }}
+              >
+                <div className="flex items-center gap-1.5 text-[12px] font-bold text-ink">
+                  <Coffee className="h-3.5 w-3.5 text-shift-p-text" />
+                  <span>BAKING (CAFE)</span>
+                </div>
+                <div className="text-[11px] font-normal text-ink-secondary">
+                  Kru Cafe aktif di {homeBranchCode}
+                </div>
+              </th>
+
+              {weekDates.map((date) => {
+                const task = dailyTasks[taskMapKey(date, "BAKING")];
+                const selectedEmployeeId = task?.employee_id ?? "";
+                const availableCrew = getAvailableBakingCrew({
+                  targetDate: date,
+                  employees: engineEmployees,
+                  entries: engineEntries,
+                  homeBranchCode,
+                });
+
+                const isSelectedUnavailable =
+                  Boolean(selectedEmployeeId) &&
+                  !availableCrew.some((c) => c.id === selectedEmployeeId);
+                const unavailableEmp = isSelectedUnavailable
+                  ? employeeByIdMap.get(selectedEmployeeId)
+                  : undefined;
+
+                return (
+                  <td
+                    key={date}
+                    className="border-r border-border-subtle px-1.5 py-1.5"
+                  >
+                    <select
+                      aria-label={`Petugas BAKING ${getIndonesianDayName(date)} ${date}`}
+                      value={selectedEmployeeId}
+                      disabled={isReadOnly}
+                      onChange={(e) =>
+                        setBakingEmployee(date, e.target.value || null)
+                      }
+                      className={`h-8 w-full rounded-md border px-1.5 text-[11.5px] font-medium focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-75 ${
+                        isSelectedUnavailable
+                          ? "border-shift-off-text/40 bg-shift-off-bg text-shift-off-text"
+                          : "border-border-subtle bg-card text-ink"
+                      }`}
+                    >
+                      <option value="">— Pilih —</option>
+                      {isSelectedUnavailable && (
+                        <option value={selectedEmployeeId}>
+                          {unavailableEmp?.name ?? "Kru"} (Tidak Masuk)
+                        </option>
+                      )}
+                      {availableCrew.map((crew) => (
+                        <option key={crew.id} value={crew.id}>
+                          {crew.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                );
+              })}
+
+              <td className="px-2 py-1.5 text-center font-mono text-[11px] text-ink-muted">
+                7 Hari
+              </td>
+            </tr>
+          </tbody>
+
+          {/* Real-time Headcount Summary Footer */}
+          <tfoot>
+            <tr className="border-b border-border-subtle bg-sunken">
+              <th
+                scope="row"
+                className="sticky left-0 z-10 border-r border-border-subtle bg-sunken px-3 py-2 text-[12px] font-bold text-ink"
+                style={{ boxShadow: "var(--shadow-sticky)" }}
+              >
+                TOTAL MASUK
+              </th>
+              {dailyHeadcounts.map((day) => (
+                <td
+                  key={day.date}
+                  className="border-r border-border-subtle px-2 py-2 text-center font-mono text-[13px] font-bold text-ink tabular-nums"
+                >
+                  {day.totalMasuk}
+                </td>
+              ))}
+              <td className="px-2 py-2 text-center font-mono text-[11.5px] font-semibold text-ink-secondary tabular-nums">
+                {dailyHeadcounts.reduce((acc, d) => acc + d.totalMasuk, 0)}
+              </td>
+            </tr>
+
+            <tr className="border-b border-border-subtle bg-sunken">
+              <th
+                scope="row"
+                className="sticky left-0 z-10 border-r border-border-subtle bg-sunken px-3 py-2 text-[12px] font-bold text-shift-off-text"
+                style={{ boxShadow: "var(--shadow-sticky)" }}
+              >
+                TOTAL OFF
+              </th>
+              {dailyHeadcounts.map((day) => (
+                <td
+                  key={day.date}
+                  className="border-r border-border-subtle px-2 py-2 text-center font-mono text-[13px] font-bold text-shift-off-text tabular-nums"
+                >
+                  {day.totalOff}
+                </td>
+              ))}
+              <td className="px-2 py-2 text-center font-mono text-[11.5px] font-semibold text-shift-off-text tabular-nums">
+                {dailyHeadcounts.reduce((acc, d) => acc + d.totalOff, 0)}
+              </td>
+            </tr>
+
+            <tr className="border-b border-border-subtle bg-sunken/70">
+              <th
+                scope="row"
+                className="sticky left-0 z-10 border-r border-border-subtle bg-sunken px-3 py-1.5 text-[11.5px] font-semibold text-ink-secondary"
+                style={{ boxShadow: "var(--shadow-sticky)" }}
+              >
+                FISIK {homeBranchCode}
+              </th>
+              {dailyHeadcounts.map((day) => (
+                <td
+                  key={day.date}
+                  className="border-r border-border-subtle px-2 py-1.5 text-center font-mono text-[12px] font-semibold text-shift-full-text tabular-nums"
+                >
+                  {day.physicalHomeCount}
+                </td>
+              ))}
+              <td className="px-2 py-1.5 text-center font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
+                {dailyHeadcounts.reduce(
+                  (acc, d) => acc + d.physicalHomeCount,
+                  0
+                )}
+              </td>
+            </tr>
+
+            <tr className="bg-sunken/70">
+              <th
+                scope="row"
+                className="sticky left-0 z-10 border-r border-border-subtle bg-sunken px-3 py-1.5 text-[11.5px] font-semibold text-ink-secondary"
+                style={{ boxShadow: "var(--shadow-sticky)" }}
+              >
+                BKO (Cabang Luar)
+              </th>
+              {dailyHeadcounts.map((day) => (
+                <td
+                  key={day.date}
+                  className={`border-r border-border-subtle px-2 py-1.5 text-center font-mono text-[12px] font-semibold tabular-nums ${
+                    day.bkoCount > 0 ? "text-shift-bko-text" : "text-ink-muted"
+                  }`}
+                >
+                  {day.bkoCount}
+                </td>
+              ))}
+              <td className="px-2 py-1.5 text-center font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
+                {dailyHeadcounts.reduce((acc, d) => acc + d.bkoCount, 0)}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      {/* Quick-Picker Popover / Mobile Bottom-Sheet */}
+      {pickerState && (
+        <QuickPicker
+          employee={pickerState.employee}
+          shiftDate={pickerState.shiftDate}
+          currentShiftCode={pickerEntry?.shift_code ?? ""}
+          currentBranchCode={pickerEntry?.branch_code ?? homeBranchCode}
+          homeBranchCode={homeBranchCode}
+          branches={activeBranches}
+          anchorRect={pickerState.anchorRect}
+          onSelectShift={(shiftCode, branchCode) => {
+            setCellShift({
+              employeeId: pickerState.employee.id,
+              shiftDate: pickerState.shiftDate,
+              shiftCode,
+              branchCode,
+            });
+          }}
+          onClear={() => {
+            clearCellShift(pickerState.employee.id, pickerState.shiftDate);
+          }}
+          onClose={() => {
+            const { rowIdx, colIdx } = pickerState;
+            setPickerState(null);
+            requestAnimationFrame(() => focusCell(rowIdx, colIdx));
+          }}
+        />
+      )}
+    </div>
+  );
+}

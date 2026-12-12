@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Loader2,
+  LockOpen,
   RotateCcw,
   X,
 } from "lucide-react";
@@ -17,6 +18,8 @@ import {
   type ScheduleStatus,
 } from "@/app/(dashboard)/schedule/actions";
 import { formatIndonesianDateRange } from "@/lib/date-utils";
+import { useScheduleStore } from "@/store/useScheduleStore";
+import { ExportScheduleButton } from "@/components/schedule/ExportScheduleModal";
 import {
   normalizeScheduleStatus,
   StatusBadge,
@@ -57,12 +60,14 @@ export function ScheduleDetailHeader({
     if (nextStatus === currentStatus) return;
     const previousStatus = currentStatus;
     setCurrentStatus(nextStatus);
+    useScheduleStore.getState().setScheduleStatus(nextStatus);
     setFeedback(null);
 
     startStatusTransition(async () => {
       const result = await updateScheduleStatusAction(scheduleId, nextStatus);
       if (result.error) {
         setCurrentStatus(previousStatus);
+        useScheduleStore.getState().setScheduleStatus(previousStatus);
         setFeedback({ type: "error", message: result.error });
         return;
       }
@@ -148,11 +153,32 @@ export function ScheduleDetailHeader({
               )}
             </div>
 
+            <ExportScheduleButton />
+
+            {currentStatus === "APPROVED" && (
+              <button
+                type="button"
+                disabled={isStatusPending || isResetPending}
+                onClick={() => handleStatusChange("DRAFT")}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-strong bg-card px-3 text-[13px] font-semibold text-ink transition-colors hover:bg-sunken focus:outline-none focus:ring-2 focus:ring-brand/25 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <LockOpen className="h-3.5 w-3.5 text-brand" />
+                <span>Buka Revisi</span>
+              </button>
+            )}
+
             <button
               type="button"
-              disabled={isResetPending || isStatusPending}
+              disabled={
+                isResetPending || isStatusPending || currentStatus === "APPROVED"
+              }
+              title={
+                currentStatus === "APPROVED"
+                  ? "Buka revisi terlebih dahulu untuk mereset jadwal"
+                  : "Reset seluruh shift pada periode ini"
+              }
               onClick={() => setIsResetDialogOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-shift-off-text/25 bg-shift-off-bg px-3 text-[13px] font-semibold text-shift-off-text transition-colors hover:bg-shift-off-text hover:text-white focus:outline-none focus:ring-2 focus:ring-shift-off-text/25 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-shift-off-text/25 bg-shift-off-bg px-3 text-[13px] font-semibold text-shift-off-text transition-colors hover:bg-shift-off-text hover:text-white focus:outline-none focus:ring-2 focus:ring-shift-off-text/25 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Reset Jadwal</span>

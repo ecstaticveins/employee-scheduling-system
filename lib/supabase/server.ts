@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import type { Database } from "@/types/database.types";
 
@@ -8,6 +9,8 @@ import type { Database } from "@/types/database.types";
  */
 export async function createClient() {
   const cookieStore = await cookies();
+  // Defer past runtime prefetching before createServerClient() reads Date.now().
+  await io();
 
   return createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

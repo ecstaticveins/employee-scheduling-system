@@ -1,48 +1,70 @@
-import { Database } from "lucide-react";
+import { Suspense } from "react";
+import { createClient } from "@/lib/supabase/server";
+import { SettingsManager } from "@/components/settings/SettingsManager";
+
+function SettingsSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="h-14 animate-pulse rounded-xl border border-border-subtle bg-card p-3" />
+      <div className="h-72 animate-pulse rounded-xl border border-border-subtle bg-card p-5" />
+    </div>
+  );
+}
+
+async function SettingsContent() {
+  const supabase = await createClient();
+
+  const [divisionsRes, employeesRes, branchesRes] = await Promise.all([
+    supabase
+      .from("divisions")
+      .select("id, name, sort_order, created_at")
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("employees")
+      .select(
+        "id, division_id, name, jobdesk, is_backup, default_shift, is_active, sort_order, created_at"
+      )
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("branches")
+      .select("code, name, is_home_branch, is_active, created_at")
+      .order("is_home_branch", { ascending: false })
+      .order("code", { ascending: true }),
+  ]);
+
+  if (divisionsRes.error || employeesRes.error || branchesRes.error) {
+    return (
+      <div className="rounded-xl border border-shift-off-text/20 bg-shift-off-bg p-5 text-[13.5px] text-shift-off-text">
+        Gagal memuat Master Data dari database. Silakan muat ulang halaman.
+      </div>
+    );
+  }
+
+  return (
+    <SettingsManager
+      divisions={divisionsRes.data ?? []}
+      employees={employeesRes.data ?? []}
+      branches={branchesRes.data ?? []}
+    />
+  );
+}
 
 export default function SettingsPage() {
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-tight text-ink">
-            Master Data
-          </h1>
-          <p className="mt-0.5 text-[13.5px] text-ink-secondary">
-            Kelola daftar karyawan aktif, divisi, dan cabang tugas perbantuan (BKO).
-          </p>
-        </div>
-        <span className="inline-flex items-center rounded-md bg-shift-full-bg px-2.5 py-1 font-mono text-[11px] font-semibold tracking-wide text-shift-full-text">
-          PLACEHOLDER · MASTER DATA
-        </span>
+    <section className="space-y-5">
+      <div>
+        <h1 className="text-[22px] font-bold tracking-tight text-ink">
+          Master Data
+        </h1>
+        <p className="mt-0.5 text-[13.5px] text-ink-secondary">
+          Kelola daftar kru aktif per divisi dan kode cabang tujuan perbantuan
+          (BKO) XXI TSM Rungkut.
+        </p>
       </div>
 
-      <div
-        className="rounded-xl border border-border-subtle bg-card p-6"
-        style={{ boxShadow: "var(--shadow-card)" }}
-      >
-        <div className="flex items-start gap-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
-            <Database className="h-5 w-5" />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="text-[16px] font-bold text-ink">
-              Pengaturan Karyawan &amp; Cabang
-            </h2>
-            <p className="max-w-2xl text-[13.5px] leading-relaxed text-ink-secondary">
-              Halaman ini disiapkan untuk pengelolaan data karyawan (
-              <span className="font-mono text-[12px] font-semibold text-ink">
-                employees
-              </span>
-              ) termasuk urutan baris &amp; status aktif, serta daftar cabang luar (
-              <span className="font-mono text-[12px] font-semibold text-ink">
-                branches
-              </span>
-              : RKT, RYL, NGL, dll.).
-            </p>
-          </div>
-        </div>
-      </div>
+      <Suspense fallback={<SettingsSkeleton />}>
+        <SettingsContent />
+      </Suspense>
     </section>
   );
 }

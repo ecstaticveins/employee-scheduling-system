@@ -6,11 +6,11 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
 
 ## 1. Status Proyek Saat Ini
 
-- **Fase Aktif:** Fase 1 — Siap lanjut ke **Slice 1.3** (Zustand Store & Interactive Matrix Editor)
-- **Slice Terakhir Selesai:** Slice 1.1b (Manajemen Periode Jadwal) & Slice 1.2 (Pure Logic Engine `lib/schedule-engine.ts`)
+- **Fase Aktif:** Fase 2 Selesai — Siap lanjut ke **Fase 3 (Slice 3.1 & 3.2: Analytics Engine & Dashboard Analitik Bulanan)**
+- **Slice Terakhir Selesai:** Fase 2 (Slice 2.1: Approval Read-Only Lock & `ExportCanvas`/`ExportScheduleModal` PNG Exporter; Slice 2.2: Halaman `/settings` Master Data Kru & Cabang BKO)
 - **Fokus Berikutnya:**
-  1. Zustand store (`store/useScheduleStore.ts`) dengan Optimistic UI (`< 50ms`) & debounced auto-save ke Supabase.
-  2. Komponen `ScheduleMatrix.tsx` (grid 4 divisi, Soft Tinted Badges, navigasi keyboard, sticky column mobile, baris `BAKING`, banner guardrail, & rekap `TOTAL` real-time).
+  1. Pure logic engine (`lib/analytics-engine.ts`) untuk agregasi shift bulanan, rasio `HP`/`HP/S` (*Fairness*), dan streak kerja/transisi `S → P` (*Fatigue*).
+  2. Halaman `/analytics` dengan filter bulan/divisi, kartu ringkasan, dan tabel rincian performa kru.
 
 ---
 
@@ -32,12 +32,12 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
   - Protected App Shell (`app/(dashboard)/layout.tsx`) dengan sticky Top Navigation Bar + `<Suspense>` session boundary dan halaman placeholder `/`, `/analytics`, `/settings`.
 - [x] **Slice 1.1b (Manajemen Periode Jadwal):** Daftar periode jadwal mingguan di `/` (`ScheduleList`, format tanggal Indonesia, empty state), modal Buat Jadwal Baru (validasi hari Senin + pratinjau + auto-insert default shift `FULL`/`X`), serta kerangka `/schedule/[id]` (status switcher `DRAFT`/`REVIEW_AM`/`APPROVED` & Reset Jadwal dengan konfirmasi).
 - [x] **Slice 1.2:** Pure logic engine (`lib/schedule-engine.ts` + `lib/date-utils.ts`) untuk pola `P → OFF → HP/S` (`applyRestPatternAutoFill` dengan pengecekan Minggu sebelumnya & pilihan akhir pekan), kalkulator `calculateDailyHeadcount`, filter `getAvailableBakingCrew`, dan validasi non-blocking `validateScheduleWarnings` (`GUIDE_UNDERSTAFFED`, `CLOPENING_RISK`, `WEEKEND_OFF`).
-- [ ] **Slice 1.3:** Zustand store (_Optimistic UI_ + _debounced auto-save_) & komponen `ScheduleMatrix.tsx` (navigasi keyboard + _sticky mobile column_).
+- [x] **Slice 1.3:** Zustand store (`store/useScheduleStore.ts` — _Optimistic UI_ + _debounced auto-save_ 450ms + auto-fill `P → OFF → HP/S` & konfirmasi weekend/Minggu sebelumnya) & komponen `ScheduleMatrix.tsx` (`ShiftBadge`, `QuickPicker` popover/bottom-sheet, navigasi keyboard + pintasan, _sticky mobile column_, baris `BAKING (CAFE)`, rekap `TOTAL` real-time, & peringatan non-blocking).
 
 ### Fase 2: Approval Workflow, PNG Exporter & Master Data
 
-- [ ] **Slice 2.1:** Alur status `DRAFT` → `REVIEW_AM` → `APPROVED` (_read-only lock_) & komponen `ExportCanvas.tsx` (`1200px` PNG exporter).
-- [ ] **Slice 2.2:** Halaman `/settings` untuk CRUD `employees` dan `branches`.
+- [x] **Slice 2.1:** Alur status `DRAFT` → `REVIEW_AM` → `APPROVED` (_read-only lock_ + tombol `Buka Revisi`), komponen `ExportCanvas.tsx` (`1200px` fixed width dengan header resmi, matriks utuh, baris `BAKING (CAFE)`, rekap harian, & blok tanda tangan SPV/AM), serta `ExportScheduleModal.tsx` (`html-to-image` `toPng` `pixelRatio: 2`, unduh `.png`, & salin ke clipboard).
+- [x] **Slice 2.2:** Halaman `/settings` (`SettingsManager.tsx` & `settings/actions.ts`) untuk CRUD `employees` (per divisi, edit, toggle aktif tanpa menghapus histori `shift_entries`) dan `branches` (`TSM` terkunci sebagai Home Branch + tambah/toggle cabang BKO).
 
 ### Fase 3: Dashboard Analitik Bulanan (Fairness & Fatigue)
 

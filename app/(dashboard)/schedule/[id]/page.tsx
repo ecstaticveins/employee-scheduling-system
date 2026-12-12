@@ -1,15 +1,16 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowLeft, CalendarRange, Table2 } from "lucide-react";
+import { ArrowLeft, CalendarRange } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { getIndonesianDayName, getWeekDatesISO } from "@/lib/date-utils";
+import { addDaysISO } from "@/lib/date-utils";
 import { ScheduleDetailHeader } from "@/components/schedule/ScheduleDetailHeader";
+import { ScheduleMatrix } from "@/components/schedule/ScheduleMatrix";
 
 function ScheduleDetailSkeleton() {
   return (
     <div className="space-y-4">
       <div className="h-28 animate-pulse rounded-xl border border-border-subtle bg-card p-5" />
-      <div className="h-64 animate-pulse rounded-xl border border-border-subtle bg-card p-6" />
+      <div className="h-96 animate-pulse rounded-xl border border-border-subtle bg-card p-6" />
     </div>
   );
 }
@@ -22,17 +23,11 @@ async function ScheduleDetailContent({
   const { id } = await params;
   const supabase = await createClient();
 
-  const [scheduleRes, entriesCountRes] = await Promise.all([
-    supabase
-      .from("schedules")
-      .select("id, start_date, end_date, status, notes")
-      .eq("id", id)
-      .maybeSingle(),
-    supabase
-      .from("shift_entries")
-      .select("id", { count: "exact", head: true })
-      .eq("schedule_id", id),
-  ]);
+  const scheduleRes = await supabase
+    .from("schedules")
+    .select("id, start_date, end_date, status, notes, created_by, created_at, updated_at")
+    .eq("id", id)
+    .maybeSingle();
 
   if (scheduleRes.error || !scheduleRes.data) {
     return (
@@ -61,8 +56,65 @@ async function ScheduleDetailContent({
   }
 
   const schedule = scheduleRes.data;
-  const weekDates = getWeekDatesISO(schedule.start_date);
-  const entryCount = entriesCountRes.count ?? 0;
+  const prevMondayDate = addDaysISO(schedule.start_date, -7);
+  const prevSundayDate = addDaysISO(schedule.start_date, -1);
+
+  const [
+    divisionsRes,
+    employeesRes,
+    branchesRes,
+    entriesRes,
+    dailyTasksRes,
+    prevScheduleRes,
+  ] = await Promise.all([
+    supabase
+      .from("divisions")
+      .select("id, name, sort_order, created_at")
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("employees")
+      .select(
+        "id, division_id, name, jobdesk, is_backup, default_shift, is_active, sort_order, created_at"
+      )
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("branches")
+      .select("code, name, is_home_branch, is_active, created_at")
+      .eq("is_active", true)
+      .order("is_home_branch", { ascending: false })
+      .order("code", { ascending: true }),
+    supabase
+      .from("shift_entries")
+      .select(
+        "id, schedule_id, employee_id, shift_date, shift_code, branch_code, is_auto_filled, created_at, updated_at"
+      )
+      .eq("schedule_id", schedule.id),
+    supabase
+      .from("daily_tasks")
+      .select("id, schedule_id, task_date, task_name, employee_id, created_at")
+      .eq("schedule_id", schedule.id),
+    supabase
+      .from("schedules")
+      .select("id")
+      .eq("start_date", prevMondayDate)
+      .maybeSingle(),
+  ]);
+
+  let previousSundayEntries: NonNullable<typeof entriesRes.data> = [];
+  const hasPreviousSchedule = Boolean(prevScheduleRes.data);
+
+  if (prevScheduleRes.data) {
+    const prevSunRes = await supabase
+      .from("shift_entries")
+      .select(
+        "id, schedule_id, employee_id, shift_date, shift_code, branch_code, is_auto_filled, created_at, updated_at"
+      )
+      .eq("schedule_id", prevScheduleRes.data.id)
+      .eq("shift_date", prevSundayDate);
+
+    previousSundayEntries = prevSunRes.data ?? [];
+  }
 
   return (
     <div className="space-y-4">
@@ -73,50 +125,16 @@ async function ScheduleDetailContent({
         status={schedule.status}
       />
 
-      <div
-        className="rounded-xl border border-border-subtle bg-card p-5 sm:p-6"
-        style={{ boxShadow: "var(--shadow-card)" }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-soft text-brand">
-              <Table2 className="h-4 w-4" />
-            </div>
-            <div>
-              <h2 className="text-[15px] font-bold text-ink">
-                Area Matriks Jadwal (Slice 1.3)
-              </h2>
-              <p className="text-[12.5px] text-ink-secondary">
-                Kerangka periode aktif siap. Grid interaktif{" "}
-                <span className="font-mono text-[12px] text-ink">
-                  ScheduleMatrix
-                </span>{" "}
-                akan dipasang di area ini.
-              </p>
-            </div>
-          </div>
-
-          <span className="inline-flex items-center rounded-md bg-sunken px-2.5 py-1 font-mono text-[11.5px] font-semibold text-ink-secondary tabular-nums">
-            {entryCount} shift_entries tersimpan
-          </span>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-7">
-          {weekDates.map((date) => (
-            <div
-              key={date}
-              className="rounded-lg border border-border-subtle bg-sunken px-3 py-2 text-center"
-            >
-              <div className="text-[12px] font-semibold text-ink">
-                {getIndonesianDayName(date)}
-              </div>
-              <div className="font-mono text-[11px] text-ink-secondary tabular-nums">
-                {date}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <ScheduleMatrix
+        schedule={schedule}
+        divisions={divisionsRes.data ?? []}
+        employees={employeesRes.data ?? []}
+        branches={branchesRes.data ?? []}
+        initialEntries={entriesRes.data ?? []}
+        initialDailyTasks={dailyTasksRes.data ?? []}
+        previousSundayEntries={previousSundayEntries}
+        hasPreviousSchedule={hasPreviousSchedule}
+      />
     </div>
   );
 }

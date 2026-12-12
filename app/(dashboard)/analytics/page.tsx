@@ -1,45 +1,164 @@
-import { BarChart3 } from "lucide-react";
+import { Suspense } from "react";
+import { createClient } from "@/lib/supabase/server";
+import {
+  getCurrentMonthWIB,
+  getMonthDateRange,
+  isValidMonthYYYYMM,
+} from "@/lib/date-utils";
+import type { DailyTaskInput } from "@/lib/analytics-engine";
+import type {
+  ScheduleEmployee,
+  ScheduleEntryInput,
+} from "@/lib/schedule-engine";
+import { MonthlyAnalyticsDashboard } from "@/components/analytics/MonthlyAnalyticsDashboard";
 
-export default function AnalyticsPage() {
+function AnalyticsSkeleton() {
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-tight text-ink">
-            Analitik Bulanan
-          </h1>
-          <p className="mt-0.5 text-[13.5px] text-ink-secondary">
-            Pantau distribusi shift, rasio Fairness, dan Fatigue Status kru per bulan.
-          </p>
-        </div>
-        <span className="inline-flex items-center rounded-md bg-shift-hp-bg px-2.5 py-1 font-mono text-[11px] font-semibold tracking-wide text-shift-hp-text">
-          PLACEHOLDER · ANALYTICS
-        </span>
+    <div className="space-y-4">
+      <div className="h-14 animate-pulse rounded-xl border border-border-subtle bg-card p-3" />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div
+            key={i}
+            className="h-32 animate-pulse rounded-xl border border-border-subtle bg-card p-4"
+          />
+        ))}
+      </div>
+      <div className="h-80 animate-pulse rounded-xl border border-border-subtle bg-card p-5" />
+    </div>
+  );
+}
+
+async function AnalyticsContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string }>;
+}) {
+  const resolvedParams = await searchParams;
+  const supabase = await createClient();
+
+  // Safe to read current time after createClient() calls await cookies() + await io()
+  const rawMonth = resolvedParams.month?.trim() ?? "";
+  const selectedMonth = isValidMonthYYYYMM(rawMonth)
+    ? rawMonth
+    : getCurrentMonthWIB();
+
+  const { startDate, endDate } = getMonthDateRange(selectedMonth);
+
+  const [
+    divisionsRes,
+    employeesRes,
+    homeBranchRes,
+    entriesRes,
+    dailyTasksRes,
+  ] = await Promise.all([
+    supabase
+      .from("divisions")
+      .select("id, name, sort_order")
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("employees")
+      .select(
+        "id, division_id, name, jobdesk, is_backup, default_shift, is_active, sort_order"
+      )
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("branches")
+      .select("code")
+      .eq("is_home_branch", true)
+      .maybeSingle(),
+    supabase
+      .from("shift_entries")
+      .select("employee_id, shift_date, shift_code, branch_code, is_auto_filled")
+      .gte("shift_date", startDate)
+      .lte("shift_date", endDate),
+    supabase
+      .from("daily_tasks")
+      .select("task_date, task_name, employee_id")
+      .eq("task_name", "BAKING")
+      .gte("task_date", startDate)
+      .lte("task_date", endDate),
+  ]);
+
+  if (
+    divisionsRes.error ||
+    employeesRes.error ||
+    entriesRes.error ||
+    dailyTasksRes.error
+  ) {
+    return (
+      <div className="rounded-xl border border-shift-off-text/20 bg-shift-off-bg p-5 text-[13.5px] text-shift-off-text">
+        Gagal memuat data analitik bulanan dari server. Silakan muat ulang
+        halaman.
+      </div>
+    );
+  }
+
+  const divisions = divisionsRes.data ?? [];
+  const divisionMap = new Map(divisions.map((d) => [d.id, d.name]));
+
+  const employees: ScheduleEmployee[] = (employeesRes.data ?? []).map((emp) => ({
+    id: emp.id,
+    name: emp.name,
+    jobdesk: emp.jobdesk,
+    divisionName: divisionMap.get(emp.division_id) ?? "",
+    isBackup: emp.is_backup,
+    isActive: emp.is_active,
+    defaultShift: emp.default_shift,
+    sortOrder: emp.sort_order,
+  }));
+
+  const entries: ScheduleEntryInput[] = (entriesRes.data ?? []).map((row) => ({
+    employeeId: row.employee_id,
+    shiftDate: row.shift_date,
+    shiftCode: row.shift_code,
+    branchCode: row.branch_code,
+    isAutoFilled: row.is_auto_filled,
+  }));
+
+  const dailyTasks: DailyTaskInput[] = (dailyTasksRes.data ?? []).map(
+    (task) => ({
+      taskDate: task.task_date,
+      taskName: task.task_name,
+      employeeId: task.employee_id,
+    })
+  );
+
+  const homeBranchCode = homeBranchRes.data?.code ?? "TSM";
+
+  return (
+    <MonthlyAnalyticsDashboard
+      selectedMonth={selectedMonth}
+      divisions={divisions}
+      employees={employees}
+      entries={entries}
+      dailyTasks={dailyTasks}
+      homeBranchCode={homeBranchCode}
+    />
+  );
+}
+
+export default function AnalyticsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string }>;
+}) {
+  return (
+    <section className="space-y-5">
+      <div>
+        <h1 className="text-[22px] font-bold tracking-tight text-ink">
+          Analitik Bulanan
+        </h1>
+        <p className="mt-0.5 text-[13.5px] text-ink-secondary">
+          Evaluasi keadilan distribusi shift, penugasan BKO, risiko kelelahan,
+          dan rotasi BAKING kru XXI TSM Rungkut.
+        </p>
       </div>
 
-      <div
-        className="rounded-xl border border-border-subtle bg-card p-6"
-        style={{ boxShadow: "var(--shadow-card)" }}
-      >
-        <div className="flex items-start gap-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
-            <BarChart3 className="h-5 w-5" />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="text-[16px] font-bold text-ink">
-              Dashboard Rincian Shift, Fairness &amp; Fatigue
-            </h2>
-            <p className="max-w-2xl text-[13.5px] leading-relaxed text-ink-secondary">
-              Halaman ini disiapkan untuk rekap bulanan per karyawan (jumlah{" "}
-              <span className="font-mono text-[12px] font-semibold text-ink">
-                P, M, S, HP, HP/S, MOD, OFF
-              </span>{" "}
-              dan tugas cabang luar), indikator pemerataan beban kerja, serta deteksi
-              potensi kelelahan lintas minggu.
-            </p>
-          </div>
-        </div>
-      </div>
+      <Suspense fallback={<AnalyticsSkeleton />}>
+        <AnalyticsContent searchParams={searchParams} />
+      </Suspense>
     </section>
   );
 }

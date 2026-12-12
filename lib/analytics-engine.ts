@@ -1,0 +1,370 @@
+import {
+  addDaysISO,
+  getISODayOfWeek,
+  getMonthCalendarDates,
+  getMonthDateRange,
+} from "./date-utils";
+import type { ScheduleEmployee, ScheduleEntryInput } from "./schedule-engine";
+
+export interface DailyTaskInput {
+  taskDate: string; // 'YYYY-MM-DD'
+  taskName: string;
+  employeeId: string | null;
+}
+
+export type WeekendFairnessStatus = "BELOW_AVG" | "BALANCED" | "ABOVE_AVG";
+
+export interface EmployeeMonthlyAnalytics {
+  employeeId: string;
+  name: string;
+  jobdesk: string;
+  divisionName: string;
+  sortOrder: number;
+  totalMasuk: number;
+  totalOff: number;
+  pagiCount: number; // P + P (Guide)
+  midHpCount: number; // M + HP
+  closingCount: number; // S + HP/S
+  modCount: number;
+  fullCount: number;
+  bkoCount: number;
+  bkoBranches: Record<string, number>;
+  weekendOffCount: number;
+  weekendOffDiff: number;
+  weekendFairnessStatus: WeekendFairnessStatus;
+  clopeningCount: number;
+  maxWorkStreak: number;
+  streakAlertEvents: number;
+  hasFatigueAlert: boolean;
+  bakingCount: number;
+}
+
+export interface BakingRotationItem {
+  employeeId: string;
+  name: string;
+  jobdesk: string;
+  count: number;
+}
+
+export interface BkoBranchBreakdownItem {
+  branchCode: string;
+  count: number;
+}
+
+export interface MonthlyAnalyticsSummary {
+  totalWorkingDays: number;
+  totalOffDays: number;
+  attendanceRatePercent: number;
+  totalBkoDays: number;
+  bkoBreakdown: BkoBranchBreakdownItem[];
+  totalClopeningAlerts: number;
+  totalStreakAlerts: number;
+  totalFatigueAlerts: number;
+  teamAverageWeekendOff: number;
+  lowestWeekendOffCount: number;
+  lowestWeekendOffEmployees: { id: string; name: string; count: number }[];
+}
+
+export interface MonthlyAnalyticsReport {
+  month: string;
+  employees: EmployeeMonthlyAnalytics[];
+  summary: MonthlyAnalyticsSummary;
+  bakingRotation: BakingRotationItem[];
+  maxBakingCount: number;
+  totalBakingAssigned: number;
+}
+
+function normalizeCode(value: string | null | undefined): string {
+  return (value ?? "").trim().toUpperCase();
+}
+
+function isWorkingShiftCode(code: string): boolean {
+  return code !== "" && code !== "OFF" && code !== "X";
+}
+
+/**
+ * Pure computation of monthly shift distribution, weekend fairness,
+ * fatigue/clopening alerts, and Cafe BAKING rotation for a calendar month (YYYY-MM).
+ */
+export function computeMonthlyAnalytics(params: {
+  month: string;
+  employees: ScheduleEmployee[];
+  entries: ScheduleEntryInput[];
+  dailyTasks?: DailyTaskInput[];
+  homeBranchCode?: string;
+}): MonthlyAnalyticsReport {
+  const {
+    month,
+    employees,
+    entries,
+    dailyTasks = [],
+    homeBranchCode = "TSM",
+  } = params;
+
+  const { startDate, endDate } = getMonthDateRange(month);
+  const calendarDates = getMonthCalendarDates(month);
+  const normalizedHome = normalizeCode(homeBranchCode);
+
+  // Analytics focuses on active non-backup regular crew
+  const regularEmployees = employees.filter(
+    (emp) => emp.isActive && !emp.isBackup
+  );
+
+  // Index monthly entries by employeeId -> Map<shiftDate, ScheduleEntryInput>
+  const entriesByEmployee = new Map<string, Map<string, ScheduleEntryInput>>();
+  for (const entry of entries) {
+    if (entry.shiftDate < startDate || entry.shiftDate > endDate) continue;
+    let empMap = entriesByEmployee.get(entry.employeeId);
+    if (!empMap) {
+      empMap = new Map();
+      entriesByEmployee.set(entry.employeeId, empMap);
+    }
+    empMap.set(entry.shiftDate, entry);
+  }
+
+  // Count BAKING assignments within the target month
+  const bakingCounts = new Map<string, number>();
+  for (const task of dailyTasks) {
+    if (task.taskDate < startDate || task.taskDate > endDate) continue;
+    if (normalizeCode(task.taskName) !== "BAKING" || !task.employeeId) continue;
+    bakingCounts.set(
+      task.employeeId,
+      (bakingCounts.get(task.employeeId) ?? 0) + 1
+    );
+  }
+
+  const globalBkoBranches = new Map<string, number>();
+
+  const interimStats = regularEmployees.map((employee) => {
+    const empDateMap =
+      entriesByEmployee.get(employee.id) ?? new Map<string, ScheduleEntryInput>();
+
+    let totalMasuk = 0;
+    let totalOff = 0;
+    let pagiCount = 0;
+    let midHpCount = 0;
+    let closingCount = 0;
+    let modCount = 0;
+    let fullCount = 0;
+    let bkoCount = 0;
+    const bkoBranches: Record<string, number> = {};
+    let weekendOffCount = 0;
+    let clopeningCount = 0;
+
+    // 1. Shift distribution & weekend off
+    for (const [date, entry] of empDateMap.entries()) {
+      const code = normalizeCode(entry.shiftCode);
+      if (!code || code === "X") continue;
+
+      if (code === "OFF") {
+        totalOff += 1;
+        if (getISODayOfWeek(date) >= 5) {
+          weekendOffCount += 1;
+        }
+        continue;
+      }
+
+      totalMasuk += 1;
+
+      if (code === "P" || code === "P (GUIDE)") {
+        pagiCount += 1;
+      } else if (code === "M" || code === "HP") {
+        midHpCount += 1;
+      } else if (code === "S" || code === "HP/S") {
+        closingCount += 1;
+      } else if (code === "MOD") {
+        modCount += 1;
+      } else if (code === "FULL") {
+        fullCount += 1;
+      }
+
+      const branchCode = normalizeCode(entry.branchCode || normalizedHome);
+      if (branchCode !== normalizedHome) {
+        bkoCount += 1;
+        bkoBranches[branchCode] = (bkoBranches[branchCode] ?? 0) + 1;
+        globalBkoBranches.set(
+          branchCode,
+          (globalBkoBranches.get(branchCode) ?? 0) + 1
+        );
+      }
+    }
+
+    // 2. Clopening detection across consecutive calendar days (S or HP/S -> P or HP)
+    for (const date of calendarDates) {
+      const prevDate = addDaysISO(date, -1);
+      if (prevDate < startDate) continue;
+
+      const prevCode = normalizeCode(empDateMap.get(prevDate)?.shiftCode);
+      const currCode = normalizeCode(empDateMap.get(date)?.shiftCode);
+
+      const isPrevClosing = prevCode === "S" || prevCode === "HP/S";
+      const isCurrMorning =
+        currCode === "P" || currCode === "HP" || currCode === "P (GUIDE)";
+
+      if (isPrevClosing && isCurrMorning) {
+        clopeningCount += 1;
+      }
+    }
+
+    // 3. Consecutive work streak across calendar month (>= 6 days without OFF)
+    let currentStreak = 0;
+    let maxWorkStreak = 0;
+    let streakAlertEvents = 0;
+
+    for (const date of calendarDates) {
+      const code = normalizeCode(empDateMap.get(date)?.shiftCode);
+      if (isWorkingShiftCode(code)) {
+        currentStreak += 1;
+        if (currentStreak > maxWorkStreak) {
+          maxWorkStreak = currentStreak;
+        }
+        if (currentStreak === 6) {
+          streakAlertEvents += 1;
+        }
+      } else {
+        currentStreak = 0;
+      }
+    }
+
+    return {
+      employeeId: employee.id,
+      name: employee.name,
+      jobdesk: employee.jobdesk,
+      divisionName: employee.divisionName,
+      sortOrder: employee.sortOrder ?? 0,
+      totalMasuk,
+      totalOff,
+      pagiCount,
+      midHpCount,
+      closingCount,
+      modCount,
+      fullCount,
+      bkoCount,
+      bkoBranches,
+      weekendOffCount,
+      clopeningCount,
+      maxWorkStreak,
+      streakAlertEvents,
+      hasFatigueAlert: clopeningCount > 0 || maxWorkStreak >= 6,
+      bakingCount: bakingCounts.get(employee.id) ?? 0,
+    };
+  });
+
+  // 4. Weekend Fairness relative to team average
+  const totalWeekendOffs = interimStats.reduce(
+    (sum, s) => sum + s.weekendOffCount,
+    0
+  );
+  const teamAverageWeekendOff =
+    interimStats.length > 0
+      ? Math.round((totalWeekendOffs / interimStats.length) * 100) / 100
+      : 0;
+
+  const employeeAnalytics: EmployeeMonthlyAnalytics[] = interimStats.map(
+    (stat) => {
+      const diff =
+        Math.round((stat.weekendOffCount - teamAverageWeekendOff) * 100) / 100;
+      let weekendFairnessStatus: WeekendFairnessStatus = "BALANCED";
+      if (diff <= -0.5) {
+        weekendFairnessStatus = "BELOW_AVG";
+      } else if (diff >= 0.75) {
+        weekendFairnessStatus = "ABOVE_AVG";
+      }
+
+      return {
+        ...stat,
+        weekendOffDiff: diff,
+        weekendFairnessStatus,
+      };
+    }
+  );
+
+  // 5. Summary KPIs
+  const totalWorkingDays = employeeAnalytics.reduce(
+    (sum, e) => sum + e.totalMasuk,
+    0
+  );
+  const totalOffDays = employeeAnalytics.reduce(
+    (sum, e) => sum + e.totalOff,
+    0
+  );
+  const totalScheduledDays = totalWorkingDays + totalOffDays;
+  const attendanceRatePercent =
+    totalScheduledDays > 0
+      ? Math.round((totalWorkingDays / totalScheduledDays) * 1000) / 10
+      : 0;
+
+  const totalBkoDays = employeeAnalytics.reduce((sum, e) => sum + e.bkoCount, 0);
+  const bkoBreakdown: BkoBranchBreakdownItem[] = Array.from(
+    globalBkoBranches.entries()
+  )
+    .map(([branchCode, count]) => ({ branchCode, count }))
+    .sort((a, b) => b.count - a.count || a.branchCode.localeCompare(b.branchCode));
+
+  const totalClopeningAlerts = employeeAnalytics.reduce(
+    (sum, e) => sum + e.clopeningCount,
+    0
+  );
+  const totalStreakAlerts = employeeAnalytics.reduce(
+    (sum, e) => sum + e.streakAlertEvents,
+    0
+  );
+  const totalFatigueAlerts = totalClopeningAlerts + totalStreakAlerts;
+
+  const lowestWeekendOffCount =
+    employeeAnalytics.length > 0
+      ? Math.min(...employeeAnalytics.map((e) => e.weekendOffCount))
+      : 0;
+
+  const lowestWeekendOffEmployees =
+    employeeAnalytics.length > 0
+      ? employeeAnalytics
+          .filter((e) => e.weekendOffCount === lowestWeekendOffCount)
+          .map((e) => ({
+            id: e.employeeId,
+            name: e.name,
+            count: e.weekendOffCount,
+          }))
+      : [];
+
+  // 6. Cafe BAKING Rotation
+  const bakingRotation: BakingRotationItem[] = employeeAnalytics
+    .filter((e) => normalizeCode(e.divisionName) === "CAFE")
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((e) => ({
+      employeeId: e.employeeId,
+      name: e.name,
+      jobdesk: e.jobdesk,
+      count: e.bakingCount,
+    }));
+
+  const maxBakingCount =
+    bakingRotation.length > 0
+      ? Math.max(...bakingRotation.map((b) => b.count))
+      : 0;
+  const totalBakingAssigned = bakingRotation.reduce(
+    (sum, b) => sum + b.count,
+    0
+  );
+
+  return {
+    month,
+    employees: employeeAnalytics,
+    summary: {
+      totalWorkingDays,
+      totalOffDays,
+      attendanceRatePercent,
+      totalBkoDays,
+      bkoBreakdown,
+      totalClopeningAlerts,
+      totalStreakAlerts,
+      totalFatigueAlerts,
+      teamAverageWeekendOff,
+      lowestWeekendOffCount,
+      lowestWeekendOffEmployees,
+    },
+    bakingRotation,
+    maxBakingCount,
+    totalBakingAssigned,
+  };
+}

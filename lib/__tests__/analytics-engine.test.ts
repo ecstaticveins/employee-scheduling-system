@@ -1,0 +1,150 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { computeMonthlyAnalytics } from "../analytics-engine";
+import {
+  formatIndonesianMonthLabel,
+  getMonthDateRange,
+} from "../date-utils";
+import type { ScheduleEmployee, ScheduleEntryInput } from "../schedule-engine";
+
+const EMPLOYEES: ScheduleEmployee[] = [
+  {
+    id: "emp-caca",
+    name: "CACA",
+    jobdesk: "Cashier",
+    divisionName: "CAFE",
+    isBackup: false,
+    isActive: true,
+    defaultShift: null,
+    sortOrder: 2,
+  },
+  {
+    id: "emp-dimas",
+    name: "DIMAS",
+    jobdesk: "Commies",
+    divisionName: "CAFE",
+    isBackup: false,
+    isActive: true,
+    defaultShift: null,
+    sortOrder: 5,
+  },
+  {
+    id: "emp-backup",
+    name: "(BACKUP)",
+    jobdesk: "Backup Cafe",
+    divisionName: "CAFE",
+    isBackup: true,
+    isActive: true,
+    defaultShift: "X",
+    sortOrder: 8,
+  },
+  {
+    id: "emp-luluk",
+    name: "LULUK",
+    jobdesk: "Guide",
+    divisionName: "GUIDE",
+    isBackup: false,
+    isActive: true,
+    defaultShift: null,
+    sortOrder: 1,
+  },
+];
+
+describe("month date utils", () => {
+  it("computes calendar range and Indonesian month labels", () => {
+    assert.deepEqual(getMonthDateRange("2026-12"), {
+      startDate: "2026-12-01",
+      endDate: "2026-12-31",
+      daysInMonth: 31,
+    });
+    assert.equal(formatIndonesianMonthLabel("2026-12"), "Desember 2026");
+  });
+});
+
+describe("computeMonthlyAnalytics", () => {
+  it("computes shift distribution, cross-week streak >= 6, clopening, BKO, weekend fairness, and BAKING rotation", () => {
+    const entries: ScheduleEntryInput[] = [
+      // CACA: 6 consecutive working days (Dec 4 Fri -> Dec 9 Wed) across Sunday/Monday boundary + clopening (Dec 6 HP/S -> Dec 7 P)
+      { employeeId: "emp-caca", shiftDate: "2026-12-04", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-05", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-06", shiftCode: "HP/S", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-07", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-08", shiftCode: "S", branchCode: "RYL" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-09", shiftCode: "P (Guide)", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-10", shiftCode: "OFF", branchCode: "TSM" }, // Thursday OFF (not weekend)
+
+      // DIMAS: 2 weekend OFFs (Fri Dec 4, Sun Dec 6) + clopening (Dec 7 S -> Dec 8 HP) + 1 BKO NGL
+      { employeeId: "emp-dimas", shiftDate: "2026-12-04", shiftCode: "OFF", branchCode: "TSM" },
+      { employeeId: "emp-dimas", shiftDate: "2026-12-05", shiftCode: "HP", branchCode: "TSM" },
+      { employeeId: "emp-dimas", shiftDate: "2026-12-06", shiftCode: "OFF", branchCode: "TSM" },
+      { employeeId: "emp-dimas", shiftDate: "2026-12-07", shiftCode: "S", branchCode: "NGL" },
+      { employeeId: "emp-dimas", shiftDate: "2026-12-08", shiftCode: "HP", branchCode: "TSM" },
+
+      // LULUK: 1 weekend OFF (Sat Dec 5)
+      { employeeId: "emp-luluk", shiftDate: "2026-12-05", shiftCode: "OFF", branchCode: "TSM" },
+      { employeeId: "emp-luluk", shiftDate: "2026-12-06", shiftCode: "S", branchCode: "TSM" },
+
+      // Backup row should be excluded from analytics
+      { employeeId: "emp-backup", shiftDate: "2026-12-05", shiftCode: "P", branchCode: "TSM" },
+
+      // Out-of-month entry should be ignored
+      { employeeId: "emp-caca", shiftDate: "2026-11-30", shiftCode: "S", branchCode: "TSM" },
+    ];
+
+    const report = computeMonthlyAnalytics({
+      month: "2026-12",
+      employees: EMPLOYEES,
+      entries,
+      dailyTasks: [
+        { taskDate: "2026-12-04", taskName: "BAKING", employeeId: "emp-caca" },
+        { taskDate: "2026-12-05", taskName: "BAKING", employeeId: "emp-caca" },
+        { taskDate: "2026-12-07", taskName: "BAKING", employeeId: "emp-dimas" },
+      ],
+      homeBranchCode: "TSM",
+    });
+
+    assert.equal(report.employees.length, 3); // backup excluded
+
+    const caca = report.employees.find((e) => e.employeeId === "emp-caca")!;
+    assert.equal(caca.totalMasuk, 6);
+    assert.equal(caca.totalOff, 1);
+    assert.equal(caca.pagiCount, 3); // P + P + P (Guide)
+    assert.equal(caca.midHpCount, 1); // M
+    assert.equal(caca.closingCount, 2); // HP/S + S
+    assert.equal(caca.bkoCount, 1);
+    assert.equal(caca.weekendOffCount, 0);
+    assert.equal(caca.clopeningCount, 2); // Dec 6 HP/S -> Dec 7 P, and Dec 8 S -> Dec 9 P (Guide)
+    assert.equal(caca.maxWorkStreak, 6);
+    assert.equal(caca.streakAlertEvents, 1);
+    assert.equal(caca.weekendFairnessStatus, "BELOW_AVG");
+
+    const dimas = report.employees.find((e) => e.employeeId === "emp-dimas")!;
+    assert.equal(dimas.weekendOffCount, 2);
+    assert.equal(dimas.clopeningCount, 1); // Dec 7 S -> Dec 8 HP
+    assert.equal(dimas.bkoCount, 1);
+    assert.equal(dimas.weekendFairnessStatus, "ABOVE_AVG");
+
+    assert.equal(report.summary.totalWorkingDays, 10);
+    assert.equal(report.summary.totalOffDays, 4);
+    assert.equal(report.summary.totalBkoDays, 2);
+    assert.deepEqual(report.summary.bkoBreakdown, [
+      { branchCode: "NGL", count: 1 },
+      { branchCode: "RYL", count: 1 },
+    ]);
+    assert.equal(report.summary.totalClopeningAlerts, 3);
+    assert.equal(report.summary.totalStreakAlerts, 1);
+    assert.equal(report.summary.totalFatigueAlerts, 4);
+    assert.equal(report.summary.teamAverageWeekendOff, 1);
+    assert.equal(report.summary.lowestWeekendOffCount, 0);
+    assert.deepEqual(report.summary.lowestWeekendOffEmployees, [
+      { id: "emp-caca", name: "CACA", count: 0 },
+    ]);
+
+    assert.deepEqual(report.bakingRotation, [
+      { employeeId: "emp-caca", name: "CACA", jobdesk: "Cashier", count: 2 },
+      { employeeId: "emp-dimas", name: "DIMAS", jobdesk: "Commies", count: 1 },
+    ]);
+    assert.equal(report.maxBakingCount, 2);
+    assert.equal(report.totalBakingAssigned, 3);
+  });
+});

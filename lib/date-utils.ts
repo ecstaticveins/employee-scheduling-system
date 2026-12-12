@@ -140,3 +140,74 @@ export function formatIndonesianDateRange(
 
   return `${startDay} ${startMonth} ${startYear} – ${endDay} ${endMonth} ${endYear}`;
 }
+
+/**
+ * Checks whether a string is a valid 'YYYY-MM' calendar month.
+ */
+export function isValidMonthYYYYMM(monthStr: string): boolean {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthStr.trim());
+  if (!match) return false;
+  const month = Number(match[2]);
+  return month >= 1 && month <= 12;
+}
+
+/**
+ * Returns the first and last 'YYYY-MM-DD' dates for a given 'YYYY-MM' month.
+ */
+export function getMonthDateRange(monthStr: string): {
+  startDate: string;
+  endDate: string;
+  daysInMonth: number;
+} {
+  if (!isValidMonthYYYYMM(monthStr)) {
+    throw new Error(`Format bulan tidak valid: "${monthStr}". Gunakan YYYY-MM.`);
+  }
+  const [yearStr, monthPart] = monthStr.trim().split("-");
+  const year = Number(yearStr);
+  const month = Number(monthPart);
+  const lastDayDate = new Date(Date.UTC(year, month, 0));
+  const daysInMonth = lastDayDate.getUTCDate();
+
+  return {
+    startDate: `${yearStr}-${monthPart}-01`,
+    endDate: `${yearStr}-${monthPart}-${String(daysInMonth).padStart(2, "0")}`,
+    daysInMonth,
+  };
+}
+
+/**
+ * Generates all calendar dates ('YYYY-MM-DD') in a given 'YYYY-MM' month.
+ */
+export function getMonthCalendarDates(monthStr: string): string[] {
+  const { startDate, daysInMonth } = getMonthDateRange(monthStr);
+  return Array.from({ length: daysInMonth }, (_, i) =>
+    addDaysISO(startDate, i)
+  );
+}
+
+/**
+ * Formats 'YYYY-MM' into Indonesian month & year, e.g. "Desember 2026".
+ */
+export function formatIndonesianMonthLabel(monthStr: string): string {
+  if (!isValidMonthYYYYMM(monthStr)) {
+    return monthStr;
+  }
+  const [yearStr, monthPart] = monthStr.trim().split("-");
+  const monthIndex = Number(monthPart) - 1;
+  return `${INDONESIAN_MONTHS[monthIndex]} ${yearStr}`;
+}
+
+/**
+ * Returns the current 'YYYY-MM' in Asia/Jakarta (WIB) timezone.
+ * Call only on the client or after a dynamic boundary (`await io()` / `await cookies()`) on the server.
+ */
+export function getCurrentMonthWIB(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(now);
+  const year = parts.find((p) => p.type === "year")?.value ?? "2026";
+  const month = parts.find((p) => p.type === "month")?.value ?? "01";
+  return `${year}-${month}`;
+}

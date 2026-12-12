@@ -6,11 +6,11 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
 
 ## 1. Status Proyek Saat Ini
 
-- **Fase Aktif:** Fase 2 Selesai — Siap lanjut ke **Fase 3 (Slice 3.1 & 3.2: Analytics Engine & Dashboard Analitik Bulanan)**
-- **Slice Terakhir Selesai:** Fase 2 (Slice 2.1: Approval Read-Only Lock & `ExportCanvas`/`ExportScheduleModal` PNG Exporter; Slice 2.2: Halaman `/settings` Master Data Kru & Cabang BKO)
+- **Fase Aktif:** Fase 3 Selesai (MVP SPV Operasional Lengkap) — Siap lanjut ke **Fase 4 (Self-Service Crew Portal)** jika dibutuhkan
+- **Slice Terakhir Selesai:** Fase 3 (Slice 3.1: `lib/analytics-engine.ts` & Slice 3.2: Dashboard Analitik Bulanan `/analytics`)
 - **Fokus Berikutnya:**
-  1. Pure logic engine (`lib/analytics-engine.ts`) untuk agregasi shift bulanan, rasio `HP`/`HP/S` (*Fairness*), dan streak kerja/transisi `S → P` (*Fatigue*).
-  2. Halaman `/analytics` dengan filter bulan/divisi, kartu ringkasan, dan tabel rincian performa kru.
+  1. Pengujian alur SPV end-to-end (Login, Buat Jadwal, Auto-Fill `P → OFF → HP/S`, Ekspor PNG, Master Data, & Analitik Bulanan).
+  2. Fase 4 (opsional/ekspansi lanjutan): Self-Service Crew Portal (`auth_user_id` & `shift_requests`).
 
 ---
 
@@ -41,8 +41,8 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
 
 ### Fase 3: Dashboard Analitik Bulanan (Fairness & Fatigue)
 
-- [ ] **Slice 3.1:** Pure logic engine (`lib/analytics-engine.ts`) untuk agregasi shift bulanan, rasio `HP`/`HP/S` (_Fairness_), dan streak kerja/transisi `S → P` (_Fatigue_).
-- [ ] **Slice 3.2:** Halaman `/analytics` dengan filter bulan/divisi dan tabel rincian performa kru.
+- [x] **Slice 3.1:** Pure logic engine (`lib/analytics-engine.ts`) untuk agregasi distribusi shift bulanan (`Masuk`, `OFF`, `Pagi`, `Mid/HP`, `Closing (S)`, `MOD`, `FULL`, `BKO`), indeks *Weekend Fairness*, deteksi risiko kelelahan (*clopening* `S`/`HP/S` → `P`/`HP` dan streak kerja beruntun `>= 6` hari lintas minggu), serta rekapitulasi tugas `BAKING` Cafe.
+- [x] **Slice 3.2:** Halaman `/analytics` & `MonthlyAnalyticsDashboard.tsx` dengan filter bulan (`YYYY-MM`) dan divisi, 4 kartu KPI ringkas, tabel matriks keadilan & beban kerja (`JetBrains Mono` `tabular-nums` + badge peringatan lembut), serta panel bar horizontal rotasi PIC `BAKING` Cafe.
 
 ### Fase 4: Self-Service Crew Portal (Ekspansi Lanjutan)
 

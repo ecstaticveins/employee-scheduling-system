@@ -388,9 +388,10 @@ export function CrewRequestPortal({
         p_pin_code: pinCode.trim(),
         p_request_type: requestType,
         p_target_date: effectiveTargetDate,
+        // Generated Supabase RPC types require a non-null string for UUID param; RPC stores NULL for OFF_REQUEST.
         p_target_employee_id:
-          requestType === "SHIFT_SWAP" ? targetEmployeeId : null,
-        p_reason: reason.trim() || null,
+          requestType === "SHIFT_SWAP" ? targetEmployeeId : selectedEmployeeId,
+        p_reason: reason.trim(),
       });
 
       if (error) {

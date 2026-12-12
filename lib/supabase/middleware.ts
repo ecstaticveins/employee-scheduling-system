@@ -4,7 +4,7 @@ import type { Database } from "@/types/database.types";
 
 /**
  * Refreshes the Supabase auth session and enforces route protection.
- * Unauthenticated requests (except /login) are redirected to /login.
+ * Unauthenticated requests (except /login and /request) are redirected to /login.
  * Authenticated requests to /login are redirected to /.
  */
 export async function updateSession(request: NextRequest) {
@@ -50,8 +50,10 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const isLoginRoute = pathname === "/login" || pathname.startsWith("/login/");
+  const isPublicCrewPortal =
+    pathname === "/request" || pathname.startsWith("/request/");
 
-  if (!user && !isLoginRoute) {
+  if (!user && !isLoginRoute && !isPublicCrewPortal) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.search = "";

@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { addDaysISO } from "@/lib/date-utils";
 import { ScheduleDetailHeader } from "@/components/schedule/ScheduleDetailHeader";
 import { ScheduleMatrix } from "@/components/schedule/ScheduleMatrix";
+import { ShiftRequestsPanel } from "@/components/schedule/ShiftRequestsPanel";
 
 function ScheduleDetailSkeleton() {
   return (
@@ -66,6 +67,7 @@ async function ScheduleDetailContent({
     entriesRes,
     dailyTasksRes,
     prevScheduleRes,
+    shiftRequestsRes,
   ] = await Promise.all([
     supabase
       .from("divisions")
@@ -99,6 +101,15 @@ async function ScheduleDetailContent({
       .select("id")
       .eq("start_date", prevMondayDate)
       .maybeSingle(),
+    supabase
+      .from("shift_requests")
+      .select(
+        "id, employee_id, request_type, target_date, target_employee_id, reason, status, created_at, updated_at"
+      )
+      .eq("status", "PENDING")
+      .gte("target_date", schedule.start_date)
+      .lte("target_date", schedule.end_date)
+      .order("created_at", { ascending: true }),
   ]);
 
   let previousSundayEntries: NonNullable<typeof entriesRes.data> = [];
@@ -123,6 +134,12 @@ async function ScheduleDetailContent({
         startDate={schedule.start_date}
         endDate={schedule.end_date}
         status={schedule.status}
+      />
+
+      <ShiftRequestsPanel
+        initialStatus={schedule.status}
+        employees={employeesRes.data ?? []}
+        initialRequests={shiftRequestsRes.data ?? []}
       />
 
       <ScheduleMatrix

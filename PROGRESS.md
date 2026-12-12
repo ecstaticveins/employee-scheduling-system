@@ -6,11 +6,11 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
 
 ## 1. Status Proyek Saat Ini
 
-- **Fase Aktif:** Fase 3 Selesai (MVP SPV Operasional Lengkap) — Siap lanjut ke **Fase 4 (Self-Service Crew Portal)** jika dibutuhkan
-- **Slice Terakhir Selesai:** Fase 3 (Slice 3.1: `lib/analytics-engine.ts` & Slice 3.2: Dashboard Analitik Bulanan `/analytics`)
+- **Fase Aktif:** Portal Pengajuan Kru (`/request` & Panel Approval SPV) Selesai
+- **Slice Terakhir Selesai:** Slice 4.2 (Migrasi RLS `anon` `supabase/migrations/20261212_crew_request_rls.sql`, Portal Kru `/request`, & Panel Persetujuan `ShiftRequestsPanel` di `/schedule/[id]`)
 - **Fokus Berikutnya:**
-  1. Pengujian alur SPV end-to-end (Login, Buat Jadwal, Auto-Fill `P → OFF → HP/S`, Ekspor PNG, Master Data, & Analitik Bulanan).
-  2. Fase 4 (opsional/ekspansi lanjutan): Self-Service Crew Portal (`auth_user_id` & `shift_requests`).
+  1. Eksekusi file migrasi `supabase/migrations/20261212_crew_request_rls.sql` ke database Supabase agar akses `anon` di `/request` aktif.
+  2. Pengujian end-to-end seluruh alur SPV & Kru (opsional Slice 4.1: login khusus role `CREW` untuk melihat jadwal final & rekap shift pribadi).
 
 ---
 
@@ -47,7 +47,7 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
 ### Fase 4: Self-Service Crew Portal (Ekspansi Lanjutan)
 
 - [ ] **Slice 4.1:** Login khusus role `CREW`, tampilan jadwal final (`APPROVED`), dan rekap shift pribadi.
-- [ ] **Slice 4.2:** Form pengajuan `TIME_OFF` & `SHIFT_SWAP` (`shift_requests`) beserta panel approval SPV.
+- [x] **Slice 4.2:** Portal pengajuan publik mobile-first (`/request`, dikecualikan dari login di `lib/supabase/middleware.ts`), migrasi RLS `anon` (`supabase/migrations/20261212_crew_request_rls.sql`), form pengajuan `OFF_REQUEST` & `SHIFT_SWAP` beserta daftar status pengajuan terbaru, serta `ShiftRequestsPanel` di `/schedule/[id]` (Setujui `OFF_REQUEST` otomatis memperbarui sel ke `OFF` dan memicu auto-fill engine).
 
 ---
 

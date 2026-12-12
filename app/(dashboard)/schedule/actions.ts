@@ -257,3 +257,34 @@ export async function resetScheduleAction(
   revalidatePath(`/schedule/${scheduleId}`);
   return { data: { restoredCount: defaultEntries.length } };
 }
+
+export async function resolveShiftRequestAction(params: {
+  requestId: string;
+  status: "APPROVED" | "REJECTED";
+}): Promise<ActionResult<{ status: "APPROVED" | "REJECTED" }>> {
+  const { requestId, status } = params;
+
+  if (status !== "APPROVED" && status !== "REJECTED") {
+    return { error: "Status keputusan pengajuan tidak valid." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Sesi Anda telah berakhir. Silakan login kembali." };
+  }
+
+  const { error } = await supabase
+    .from("shift_requests")
+    .update({ status })
+    .eq("id", requestId);
+
+  if (error) {
+    return { error: "Gagal menyimpan keputusan pengajuan kru." };
+  }
+
+  return { data: { status } };
+}

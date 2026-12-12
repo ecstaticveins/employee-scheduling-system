@@ -65,7 +65,7 @@ export function LoginForm() {
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-lg border border-shift-off-text/20 bg-shift-off-bg px-3.5 py-2.5 text-[13px] leading-snug text-shift-off-text"
+          className="flex items-start gap-2.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-3.5 py-2.5 text-[13px] leading-snug text-status-danger-text"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{errorMessage}</span>

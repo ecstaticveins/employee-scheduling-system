@@ -264,8 +264,8 @@ export function MonthlyAnalyticsDashboard({
             <span
               className={`flex h-8 w-8 items-center justify-center rounded-lg ${
                 summary.totalFatigueAlerts > 0
-                  ? "bg-shift-off-bg text-shift-off-text"
-                  : "bg-shift-full-bg text-shift-full-text"
+                  ? "bg-status-danger-bg text-status-danger-text"
+                  : "bg-status-success-bg text-status-success-text"
               }`}
             >
               {summary.totalFatigueAlerts > 0 ? (
@@ -279,8 +279,8 @@ export function MonthlyAnalyticsDashboard({
             <span
               className={`font-mono text-[24px] font-bold tracking-tight tabular-nums ${
                 summary.totalFatigueAlerts > 0
-                  ? "text-shift-off-text"
-                  : "text-shift-full-text"
+                  ? "text-status-danger-text"
+                  : "text-status-success-text"
               }`}
             >
               {summary.totalFatigueAlerts}
@@ -304,7 +304,7 @@ export function MonthlyAnalyticsDashboard({
             <span className="text-[12px] font-semibold text-ink-secondary">
               Weekend Off Terendah
             </span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-shift-p-bg text-shift-p-text">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-status-amber-bg text-status-amber-text">
               <Sun className="h-4 w-4" />
             </span>
           </div>
@@ -413,24 +413,24 @@ export function MonthlyAnalyticsDashboard({
                       {emp.totalMasuk}
                     </td>
 
-                    <td className="px-3 py-2.5 text-right font-mono text-[13px] font-semibold text-shift-off-text tabular-nums">
+                    <td className="px-3 py-2.5 text-right font-mono text-[13px] font-semibold text-status-danger-text tabular-nums">
                       {emp.totalOff}
                     </td>
 
                     <td className="px-3 py-2.5 text-right font-mono text-[12.5px] text-ink-secondary tabular-nums">
-                      <span className="inline-block rounded bg-shift-p-bg/70 px-1.5 py-0.5 font-semibold text-shift-p-text">
+                      <span className="inline-block rounded border border-shift-p-border bg-shift-p-bg px-1.5 py-0.5 font-semibold text-shift-p-text">
                         {emp.pagiCount}
                       </span>
                     </td>
 
                     <td className="px-3 py-2.5 text-right font-mono text-[12.5px] text-ink-secondary tabular-nums">
-                      <span className="inline-block rounded bg-shift-m-bg/70 px-1.5 py-0.5 font-semibold text-shift-m-text">
+                      <span className="inline-block rounded border border-shift-m-border bg-shift-m-bg px-1.5 py-0.5 font-semibold text-shift-m-text">
                         {emp.midHpCount}
                       </span>
                     </td>
 
                     <td className="px-3 py-2.5 text-right font-mono text-[12.5px] text-ink-secondary tabular-nums">
-                      <span className="inline-block rounded bg-shift-s-bg/70 px-1.5 py-0.5 font-semibold text-shift-s-text">
+                      <span className="inline-block rounded border border-shift-s-border bg-shift-s-bg px-1.5 py-0.5 font-semibold text-shift-s-text">
                         {emp.closingCount}
                       </span>
                     </td>
@@ -460,9 +460,9 @@ export function MonthlyAnalyticsDashboard({
                           <span
                             className={`text-[10.5px] ${
                               emp.weekendOffDiff < 0
-                                ? "text-shift-off-text"
+                                ? "text-status-danger-text"
                                 : emp.weekendOffDiff > 0
-                                  ? "text-shift-full-text"
+                                  ? "text-status-success-text"
                                   : "text-ink-muted"
                             }`}
                           >
@@ -475,7 +475,7 @@ export function MonthlyAnalyticsDashboard({
 
                     <td className="px-3 py-2.5 text-right font-mono text-[12.5px] tabular-nums">
                       {hasClopeningAlert ? (
-                        <span className="inline-flex items-center rounded-md bg-shift-off-bg px-2 py-0.5 font-bold text-shift-off-text">
+                        <span className="inline-flex items-center rounded-md bg-status-danger-bg px-2 py-0.5 font-bold text-status-danger-text">
                           {emp.clopeningCount}x
                         </span>
                       ) : (
@@ -509,7 +509,7 @@ export function MonthlyAnalyticsDashboard({
       >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-shift-p-bg text-shift-p-text">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-status-amber-bg text-status-amber-text">
               <Coffee className="h-4 w-4" />
             </span>
             <div>
@@ -523,7 +523,7 @@ export function MonthlyAnalyticsDashboard({
             </div>
           </div>
 
-          <span className="inline-flex items-center rounded-md bg-shift-p-bg px-2.5 py-1 font-mono text-[11.5px] font-semibold text-shift-p-text tabular-nums">
+          <span className="inline-flex items-center rounded-md bg-status-amber-bg px-2.5 py-1 font-mono text-[11.5px] font-semibold text-status-amber-text tabular-nums">
             Total {fullCafeReport.totalBakingAssigned} hari terisi
           </span>
         </div>

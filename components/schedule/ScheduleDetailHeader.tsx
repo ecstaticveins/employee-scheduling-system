@@ -189,7 +189,7 @@ export function ScheduleDetailHeader({
                 onChange={(e) =>
                   handleStatusChange(e.target.value as ScheduleStatus)
                 }
-                className="h-9 flex-1 rounded-lg border border-border-subtle bg-card px-2.5 text-[13px] font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:bg-sunken sm:flex-none"
+                className="h-9 flex-1 rounded-lg border border-border-subtle bg-card pl-3 text-[13px] font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:bg-sunken sm:flex-none"
               >
                 {STATUS_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -254,7 +254,7 @@ export function ScheduleDetailHeader({
                   : "Reset seluruh shift pada periode ini"
               }
               onClick={() => setIsResetDialogOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-shift-off-text/25 bg-shift-off-bg px-3 text-[13px] font-semibold text-shift-off-text transition-colors hover:bg-shift-off-text hover:text-white focus:outline-none focus:ring-2 focus:ring-shift-off-text/25 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 text-[13px] font-semibold text-status-danger-text transition-colors hover:bg-status-danger-text hover:text-white focus:outline-none focus:ring-2 focus:ring-status-danger-text/25 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Reset Jadwal</span>
@@ -267,10 +267,10 @@ export function ScheduleDetailHeader({
             role="status"
             className={`mt-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px] font-medium ${
               feedback.type === "error"
-                ? "border-shift-off-text/20 bg-shift-off-bg text-shift-off-text"
+                ? "border-status-danger-border bg-status-danger-bg text-status-danger-text"
                 : feedback.type === "info"
                   ? "border-brand/25 bg-brand-soft text-brand"
-                  : "border-shift-full-text/20 bg-shift-full-bg text-shift-full-text"
+                  : "border-status-success-border bg-status-success-bg text-status-success-text"
             }`}
           >
             {feedback.type === "error" ? (
@@ -303,7 +303,7 @@ export function ScheduleDetailHeader({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-shift-off-bg text-shift-off-text">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-status-danger-bg text-status-danger-text">
                   <AlertTriangle className="h-5 w-5" />
                 </div>
                 <h2
@@ -338,11 +338,11 @@ export function ScheduleDetailHeader({
                 {formatIndonesianDateRange(startDate, endDate)}
               </span>
               , lalu mengembalikan nilai default{" "}
-              <span className="rounded bg-shift-full-bg px-1.5 py-0.5 font-mono text-[11px] font-bold text-shift-full-text">
+              <span className="rounded bg-shift-full-bg px-1.5 py-0.5 font-mono text-[11px] font-bold text-shift-full-text border border-shift-full-border">
                 FULL
               </span>{" "}
               (Security) dan{" "}
-              <span className="rounded bg-shift-x-bg px-1.5 py-0.5 font-mono text-[11px] font-bold text-shift-x-text">
+              <span className="rounded bg-shift-x-bg px-1.5 py-0.5 font-mono text-[11px] font-bold text-shift-x-text border border-shift-x-border">
                 X
               </span>{" "}
               (Backup).
@@ -361,7 +361,7 @@ export function ScheduleDetailHeader({
                 type="button"
                 disabled={isResetPending}
                 onClick={handleConfirmReset}
-                className="inline-flex h-9 items-center gap-2 rounded-lg bg-shift-off-text px-4 text-[13px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex h-9 items-center gap-2 rounded-lg bg-status-danger-text px-4 text-[13px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isResetPending ? (
                   <>

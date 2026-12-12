@@ -44,25 +44,64 @@
   --color-brand-hover: var(--brand-hover);
   --color-brand-soft: var(--brand-soft);
 
-  /* Semantic Shift Badges (Soft Tinted System) */
-  --color-shift-p-bg: #FEF3C7;
-  --color-shift-p-text: #92400E;
-  --color-shift-m-bg: #E0E7FF;
-  --color-shift-m-text: #3730A3;
-  --color-shift-s-bg: #DBEAFE;
-  --color-shift-s-text: #1E40AF;
-  --color-shift-hp-bg: #F3E8FF;
-  --color-shift-hp-text: #6B21A8;
-  --color-shift-full-bg: #D1FAE5;
-  --color-shift-full-text: #065F46;
-  --color-shift-off-bg: #FEE2E2;
-  --color-shift-off-text: #991B1B;
-  --color-shift-x-bg: #F8FAFC;
-  --color-shift-x-text: #94A3B8;
+  /* Semantic Shift Badges (10 Curated High-Contrast Solid Hues) */
+  --color-shift-p-bg: #0284C7;
+  --color-shift-p-text: #FFFFFF;
+  --color-shift-p-border: #0369A1;
+
+  --color-shift-pguide-bg: #EA580C;
+  --color-shift-pguide-text: #FFFFFF;
+  --color-shift-pguide-border: #C2410C;
+
+  --color-shift-m-bg: #F59E0B;
+  --color-shift-m-text: #18181B;
+  --color-shift-m-border: #D97706;
+
+  --color-shift-hp-bg: #0D9488;
+  --color-shift-hp-text: #FFFFFF;
+  --color-shift-hp-border: #0F766E;
+
+  --color-shift-s-bg: #4338CA;
+  --color-shift-s-text: #FFFFFF;
+  --color-shift-s-border: #3730A3;
+
+  --color-shift-hps-bg: #7C3AED;
+  --color-shift-hps-text: #FFFFFF;
+  --color-shift-hps-border: #6D28D9;
+
+  --color-shift-mod-bg: #16A34A;
+  --color-shift-mod-text: #FFFFFF;
+  --color-shift-mod-border: #15803D;
+
+  --color-shift-full-bg: #854D0E;
+  --color-shift-full-text: #FFFFFF;
+  --color-shift-full-border: #713F12;
+
+  --color-shift-off-bg: #DC2626;
+  --color-shift-off-text: #FFFFFF;
+  --color-shift-off-border: #B91C1C;
+
+  --color-shift-x-bg: #E2E8F0;
+  --color-shift-x-text: #475569;
+  --color-shift-x-border: #CBD5E1;
+
+  /* BKO Fallback & Operational UI Status Tokens */
   --color-shift-bko-bg: #FFEDD5;
   --color-shift-bko-text: #9A3412;
+
+  --color-status-success-bg: #DCFCE7;
+  --color-status-success-text: #15803D;
+  --color-status-success-border: #BBF7D0;
+
+  --color-status-danger-bg: #FFE4E6;
+  --color-status-danger-text: #BE123C;
+  --color-status-danger-border: #FECDD3;
+
   --color-status-warn-bg: #FEF9C3;
   --color-status-warn-text: #854D0E;
+
+  --color-status-amber-bg: #FEF3C7;
+  --color-status-amber-text: #B45309;
 
   /* Fonts */
   --font-sans: var(--font-poppins), ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -73,6 +112,18 @@ body {
   background-color: var(--surface-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
+}
+
+@layer base {
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.65rem center;
+    background-repeat: no-repeat;
+    background-size: 16px 16px;
+    padding-right: 2.25rem;
+  }
 }
 
 .tabular-nums {

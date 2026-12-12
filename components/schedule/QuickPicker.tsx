@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Building2, Trash2, X } from "lucide-react";
 import { getIndonesianDayName } from "@/lib/date-utils";
 import type { BranchRow, EmployeeRow } from "@/store/useScheduleStore";
+import { getShiftBadgeStyle } from "@/components/schedule/ShiftBadge";
 
 export interface PickerAnchorRect {
   top: number;
@@ -27,36 +28,19 @@ interface QuickPickerProps {
 
 const SHIFT_GROUPS: {
   title: string;
-  items: { code: string; badgeClass: string }[];
+  codes: string[];
 }[] = [
   {
     title: "Reguler",
-    items: [
-      { code: "P", badgeClass: "bg-shift-p-bg text-shift-p-text" },
-      { code: "M", badgeClass: "bg-shift-m-bg text-shift-m-text" },
-      { code: "S", badgeClass: "bg-shift-s-bg text-shift-s-text" },
-    ],
+    codes: ["P", "M", "S"],
   },
   {
     title: "Hari Pendek (5,5 Jam)",
-    items: [
-      { code: "HP", badgeClass: "bg-shift-hp-bg text-shift-hp-text" },
-      { code: "HP/S", badgeClass: "bg-shift-hp-bg text-shift-hp-text" },
-    ],
+    codes: ["HP", "HP/S"],
   },
   {
     title: "Khusus & Libur",
-    items: [
-      { code: "OFF", badgeClass: "bg-shift-off-bg text-shift-off-text" },
-      { code: "MOD", badgeClass: "bg-shift-full-bg text-shift-full-text" },
-      { code: "FULL", badgeClass: "bg-shift-full-bg text-shift-full-text" },
-      { code: "P (Guide)", badgeClass: "bg-shift-p-bg text-shift-p-text" },
-      {
-        code: "X",
-        badgeClass:
-          "bg-shift-x-bg text-shift-x-text border border-border-subtle",
-      },
-    ],
+    codes: ["OFF", "MOD", "FULL", "P (Guide)", "X"],
   },
 ];
 
@@ -196,27 +180,29 @@ export function QuickPicker({
                 {group.title}
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {group.items.map((item) => {
+                {group.codes.map((code) => {
                   const isSelected =
                     currentShiftCode.trim().toUpperCase() ===
-                    item.code.toUpperCase();
+                    code.toUpperCase();
                   return (
                     <button
-                      key={item.code}
+                      key={code}
                       type="button"
                       onClick={() => {
                         const targetBranch =
-                          item.code === "OFF" || item.code === "X"
+                          code === "OFF" || code === "X"
                             ? homeBranchCode
                             : selectedBranch;
-                        onSelectShift(item.code, targetBranch);
+                        onSelectShift(code, targetBranch);
                         onClose();
                       }}
-                      className={`inline-flex min-h-[34px] min-w-[46px] items-center justify-center rounded-md px-2.5 py-1 font-mono text-[12px] font-bold transition-transform active:scale-95 md:min-h-[28px] ${item.badgeClass} ${
+                      className={`inline-flex min-h-[34px] min-w-[46px] items-center justify-center rounded-md px-2.5 py-1 font-mono text-[12px] font-bold transition-transform active:scale-95 md:min-h-[28px] ${getShiftBadgeStyle(
+                        code
+                      )} ${
                         isSelected ? "ring-2 ring-brand ring-offset-1" : ""
                       }`}
                     >
-                      {item.code}
+                      {code}
                     </button>
                   );
                 })}
@@ -236,7 +222,7 @@ export function QuickPicker({
               id="quick-picker-branch"
               value={selectedBranch}
               onChange={(e) => handleBranchChange(e.target.value)}
-              className="h-9 w-full rounded-lg border border-border-subtle bg-card px-2.5 text-[12.5px] font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+              className="h-9 w-full rounded-lg border border-border-subtle bg-card pl-2.5 text-[12.5px] font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
             >
               {branches.map((branch) => (
                 <option key={branch.code} value={branch.code}>
@@ -267,7 +253,7 @@ export function QuickPicker({
                 onClear();
                 onClose();
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-shift-off-text hover:bg-shift-off-bg"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-status-danger-text hover:bg-status-danger-bg"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Kosongkan</span>

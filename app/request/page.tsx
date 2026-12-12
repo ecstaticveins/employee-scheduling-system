@@ -36,7 +36,7 @@ async function CrewRequestLoader() {
   if (divisionsRes.error || employeesRes.error) {
     return (
       <div className="mx-auto max-w-[520px] px-4 py-8">
-        <div className="rounded-xl border border-shift-off-text/20 bg-shift-off-bg p-5 text-[13.5px] text-shift-off-text">
+        <div className="rounded-xl border border-status-danger-border bg-status-danger-bg p-5 text-[13.5px] text-status-danger-text">
           Gagal memuat daftar kru dari server. Silakan muat ulang halaman atau
           hubungi SPV jika kendala berlanjut.
         </div>

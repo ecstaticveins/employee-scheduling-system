@@ -43,7 +43,7 @@ import {
   type ScheduleRow,
   type ShiftEntryRow,
 } from "@/store/useScheduleStore";
-import { ShiftBadge } from "@/components/schedule/ShiftBadge";
+import { ShiftBadge, ShiftLegend } from "@/components/schedule/ShiftBadge";
 import {
   QuickPicker,
   type PickerAnchorRect,
@@ -404,14 +404,14 @@ export function ScheduleMatrix({
             </span>
           )}
           {(syncStatus === "SAVED" || syncStatus === "IDLE") && (
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-shift-full-bg px-2.5 py-1 text-[12px] font-medium text-shift-full-text">
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-status-success-bg px-2.5 py-1 text-[12px] font-medium text-status-success-text">
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>Tersimpan otomatis</span>
             </span>
           )}
           {syncStatus === "ERROR" && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-shift-off-bg px-2.5 py-1 text-[12px] font-medium text-shift-off-text">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-status-danger-bg px-2.5 py-1 text-[12px] font-medium text-status-danger-text">
                 <AlertTriangle className="h-3.5 w-3.5" />
                 <span>{syncError ?? "Gagal menyimpan"}</span>
               </span>
@@ -429,7 +429,7 @@ export function ScheduleMatrix({
 
         <div className="hidden items-center gap-2 font-mono text-[11px] text-ink-muted md:flex">
           {isReadOnly ? (
-            <span className="inline-flex items-center gap-1 font-sans font-semibold text-shift-full-text">
+            <span className="inline-flex items-center gap-1 font-sans font-semibold text-status-success-text">
               <Lock className="h-3.5 w-3.5" />
               Mode Baca (APPROVED)
             </span>
@@ -444,7 +444,7 @@ export function ScheduleMatrix({
       </div>
 
       {isReadOnly && (
-        <div className="flex items-center gap-2 rounded-xl border border-shift-full-text/20 bg-shift-full-bg px-4 py-2.5 text-[12.5px] font-medium text-shift-full-text">
+        <div className="flex items-center gap-2 rounded-xl border border-status-success-border bg-status-success-bg px-4 py-2.5 text-[12.5px] font-medium text-status-success-text">
           <Lock className="h-4 w-4 shrink-0" />
           <span>
             Jadwal ini berstatus <strong>APPROVED</strong> dan dikunci untuk
@@ -726,7 +726,7 @@ export function ScheduleMatrix({
                         <span
                           className={
                             offCount > 0
-                              ? "font-semibold text-shift-off-text"
+                              ? "font-semibold text-status-danger-text"
                               : "text-ink-muted"
                           }
                         >
@@ -740,14 +740,14 @@ export function ScheduleMatrix({
             ))}
 
             {/* Daily Task Row: BAKING (CAFE) */}
-            <tr className="border-b border-border-subtle bg-shift-p-bg/35">
+            <tr className="border-b border-border-subtle bg-status-amber-bg/45">
               <th
                 scope="row"
                 className="sticky left-0 z-10 border-r border-border-subtle bg-card px-3 py-2"
                 style={{ boxShadow: "var(--shadow-sticky)" }}
               >
                 <div className="flex items-center gap-1.5 text-[12px] font-bold text-ink">
-                  <Coffee className="h-3.5 w-3.5 text-shift-p-text" />
+                  <Coffee className="h-3.5 w-3.5 text-status-amber-text" />
                   <span>BAKING (CAFE)</span>
                 </div>
                 <div className="text-[11px] font-normal text-ink-secondary">
@@ -784,9 +784,9 @@ export function ScheduleMatrix({
                       onChange={(e) =>
                         setBakingEmployee(date, e.target.value || null)
                       }
-                      className={`h-8 w-full rounded-md border px-1.5 text-[11.5px] font-medium focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-75 ${
+                      className={`h-8 w-full rounded-md border pl-2 text-[11.5px] font-medium focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-75 ${
                         isSelectedUnavailable
-                          ? "border-shift-off-text/40 bg-shift-off-bg text-shift-off-text"
+                          ? "border-status-danger-border bg-status-danger-bg text-status-danger-text"
                           : "border-border-subtle bg-card text-ink"
                       }`}
                     >
@@ -838,7 +838,7 @@ export function ScheduleMatrix({
             <tr className="border-b border-border-subtle bg-sunken">
               <th
                 scope="row"
-                className="sticky left-0 z-10 border-r border-border-subtle bg-sunken px-3 py-2 text-[12px] font-bold text-shift-off-text"
+                className="sticky left-0 z-10 border-r border-border-subtle bg-sunken px-3 py-2 text-[12px] font-bold text-status-danger-text"
                 style={{ boxShadow: "var(--shadow-sticky)" }}
               >
                 TOTAL OFF
@@ -846,12 +846,12 @@ export function ScheduleMatrix({
               {dailyHeadcounts.map((day) => (
                 <td
                   key={day.date}
-                  className="border-r border-border-subtle px-2 py-2 text-center font-mono text-[13px] font-bold text-shift-off-text tabular-nums"
+                  className="border-r border-border-subtle px-2 py-2 text-center font-mono text-[13px] font-bold text-status-danger-text tabular-nums"
                 >
                   {day.totalOff}
                 </td>
               ))}
-              <td className="px-2 py-2 text-center font-mono text-[11.5px] font-semibold text-shift-off-text tabular-nums">
+              <td className="px-2 py-2 text-center font-mono text-[11.5px] font-semibold text-status-danger-text tabular-nums">
                 {dailyHeadcounts.reduce((acc, d) => acc + d.totalOff, 0)}
               </td>
             </tr>
@@ -867,7 +867,7 @@ export function ScheduleMatrix({
               {dailyHeadcounts.map((day) => (
                 <td
                   key={day.date}
-                  className="border-r border-border-subtle px-2 py-1.5 text-center font-mono text-[12px] font-semibold text-shift-full-text tabular-nums"
+                  className="border-r border-border-subtle px-2 py-1.5 text-center font-mono text-[12px] font-semibold text-status-success-text tabular-nums"
                 >
                   {day.physicalHomeCount}
                 </td>
@@ -905,6 +905,9 @@ export function ScheduleMatrix({
           </tfoot>
         </table>
       </div>
+
+      {/* Keterangan Kode & Warna (Legend) */}
+      <ShiftLegend homeBranchCode={homeBranchCode} />
 
       {/* Quick-Picker Popover / Mobile Bottom-Sheet */}
       {pickerState && (

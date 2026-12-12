@@ -140,7 +140,7 @@ export function CreateScheduleButton({
               {errorMessage && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-lg border border-shift-off-text/20 bg-shift-off-bg px-3 py-2.5 text-[12.5px] leading-snug text-shift-off-text"
+                  className="flex items-start gap-2 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2.5 text-[12.5px] leading-snug text-status-danger-text"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{errorMessage}</span>
@@ -166,7 +166,7 @@ export function CreateScheduleButton({
                   className="h-10 w-full rounded-lg border border-border-subtle bg-card px-3 font-mono text-[13.5px] text-ink tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-sunken"
                 />
                 {nonMondayDayName && (
-                  <p className="text-[12px] font-medium text-shift-off-text">
+                  <p className="text-[12px] font-medium text-status-danger-text">
                     Tanggal yang dipilih jatuh pada hari{" "}
                     <span className="font-semibold">{nonMondayDayName}</span>.
                     Harap pilih tanggal hari Senin.

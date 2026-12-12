@@ -32,19 +32,22 @@ XXI Shift Planner runs a high-clarity, low-fatigue productivity interface built 
 | Indigo Hover | `#4338CA` | `--color-brand-hover` | Hover state on primary buttons                                                       |
 | Indigo Soft  | `#EEF2FF` | `--color-brand-soft`  | Active navigation tab fill, selected row highlight                                   |
 
-### Semantic Shift & Status Badges (Soft Tinted System)
+### Semantic Shift & Status Badges (Curated High-Contrast System)
 
-| Shift / Status          | Background | Text / Border | Token               | Semantic Meaning                                                                            |
-| :---------------------- | :--------- | :------------ | :------------------ | :------------------------------------------------------------------------------------------ |
-| **`P` & `P (Guide)`**   | `#FEF3C7`  | `#92400E`     | `--badge-morning`   | _Warm Amber_ — morning shift opening; visually anchors $H-1$ before `OFF`                   |
-| **`M` (Middle)**        | `#E0E7FF`  | `#3730A3`     | `--badge-middle`    | _Soft Indigo_ — mid-day bridge shift                                                        |
-| **`S` (Siang)**         | `#DBEAFE`  | `#1E40AF`     | `--badge-afternoon` | _Sky Blue_ — afternoon-to-closing shift                                                     |
-| **`HP` & `HP/S`**       | `#F3E8FF`  | `#6B21A8`     | `--badge-short`     | _Muted Lavender_ — 5.5-hour short shift; instantly highlights $H+1$ post-`OFF`              |
-| **`MOD` & `FULL`**      | `#D1FAE5`  | `#065F46`     | `--badge-full`      | _Sage Emerald_ — Manager on Duty rotation & full-day Security shift                         |
-| **`OFF`**               | `#FEE2E2`  | `#991B1B`     | `--badge-off`       | _Soft Rose_ — weekly day off; high legibility without neon glare                            |
-| **`X` (Backup)**        | `#F8FAFC`  | `#94A3B8`     | `--badge-empty`     | _Ghost Gray_ — recedes visually so inactive backup rows don't distract                      |
-| **`RYL` / `NGL` (BKO)** | `#FFEDD5`  | `#9A3412`     | `--badge-branch`    | _Soft Peach_ — external branch assignment; alerts SPV of off-site headcount                 |
-| **Warning / Fatigue**   | `#FEF9C3`  | `#854D0E`     | `--status-warn`     | _Soft Gold_ — non-blocking guardrails (_clopening_ `S → P`, Guide `< 2`, _Perlu Perhatian_) |
+| Shift / Status          | Background | Text / Border         | Token               | Semantic Meaning                                                                                          |
+| :---------------------- | :--------- | :-------------------- | :------------------ | :-------------------------------------------------------------------------------------------------------- |
+| **`P`**                 | `#0284C7`  | `#FFFFFF` / `#0369A1` | `--shift-p`         | _Ocean Blue_ — morning shift opening; visually anchors $H-1$ before `OFF`                                 |
+| **`P (Guide)`**         | `#EA580C`  | `#FFFFFF` / `#C2410C` | `--shift-pguide`    | _Burnt Tangerine_ — cashier covering front-of-house Guide slot; clearly distinct from regular `P`        |
+| **`M`**                 | `#F59E0B`  | `#18181B` / `#D97706` | `--shift-m`         | _Marigold Gold_ — mid-day bridge shift with high-legibility dark ink                                       |
+| **`HP`**                | `#0D9488`  | `#FFFFFF` / `#0F766E` | `--shift-hp`        | _Deep Teal_ — 5.5-hour half-part morning/mid shift                                                        |
+| **`S`**                 | `#4338CA`  | `#FFFFFF` / `#3730A3` | `--shift-s`         | _Deep Indigo_ — afternoon-to-closing shift aligned with brand indigo                                      |
+| **`HP/S`**              | `#7C3AED`  | `#FFFFFF` / `#6D28D9` | `--shift-hps`       | _Royal Violet_ — 5.5-hour recovery/short closing shift; distinct from `S` and `HP`                        |
+| **`MOD`**               | `#16A34A`  | `#FFFFFF` / `#15803D` | `--shift-mod`       | _Emerald Green_ — Manager on Duty rotation                                                                |
+| **`FULL`**              | `#854D0E`  | `#FFFFFF` / `#713F12` | `--shift-full`      | _Warm Bronze_ — full-day operational / Security coverage shift                                            |
+| **`OFF`**               | `#DC2626`  | `#FFFFFF` / `#B91C1C` | `--shift-off`       | _Ruby Crimson_ — weekly day off; unmistakable focal alert without raw `#FF0000` neon                      |
+| **`X` (Backup)**        | `#E2E8F0`  | `#475569` / `#CBD5E1` | `--shift-x`         | _Muted Slate_ — neutral tone so inactive backup slots stay calm and secondary                             |
+| **`RYL` / `NGL` (BKO)** | Shift base | `+ CABANG` white pill | `--shift-bko`       | Keeps the shift code's base solid color above and adds a white branch pill (`#FFFFFF` / `#0F172A`)        |
+| **Warning / Fatigue**   | `#FEF9C3`  | `#854D0E`             | `--status-warn`     | _Soft Gold_ — non-blocking guardrails (_clopening_ `S → P`, Guide `< 2`, _Perlu Perhatian_)               |
 
 ---
 
@@ -107,10 +110,11 @@ Flat-first architecture separated by `1px` `#E2E8F0` borders; shadows are reserv
 - **Sticky Behavior:** Header dates stick to top (`top: 0`), while `Nama` sticks to left (`left: 0`) on mobile screens.
 - **Cell Focus State:** Active cell receives a `2px solid #4F46E5` inset ring without shifting layout dimensions. Auto-filled cells (`P` before `OFF`, `HP/S` after `OFF`) display a subtle `4px` corner dot indicator (`#6B21A8`) until manually confirmed or edited.
 
-### 2. Shift Badge Pill (`ShiftBadge`)
+### 2. Shift Badge Pill (`ShiftBadge`) & Legend (`ShiftLegend`)
 
 - Centered inline pill inside each matrix cell (`min-width: 54px`, `height: 24px`, `6px` radius).
-- Uses exact semantic background/text pairs defined in Color Tokens (`P` Amber, `M` Indigo, `S` Sky, `HP/S` Lavender, `OFF` Rose, `MOD/FULL` Emerald, `BKO` Peach).
+- Uses a distinct high-contrast solid color block for each of the 10 shift codes (`P` Ocean Blue, `P (Guide)` Burnt Tangerine, `M` Marigold Gold, `HP` Deep Teal, `S` Deep Indigo, `HP/S` Royal Violet, `MOD` Emerald Green, `FULL` Warm Bronze, `OFF` Ruby Crimson, `X` Muted Slate). For BKO assignments (`branch_code !== homeBranchCode`), the pill preserves the shift code's base color and appends a high-contrast white branch pill (`RYL`, `NGL`).
+- A compact `ShiftLegend` bar (`P = Pagi`, `P (Guide) = Guide`, `M = Mid`, `HP = Half Pagi`, `S = Closing`, `HP/S = Pemulihan`, `MOD = Duty`, `FULL = Full Day`, `OFF = Libur`, `X = Backup`, and BKO branch tag) sits below the matrix table in both `ScheduleMatrix` and `ExportCanvas`.
 
 ### 3. Quick-Picker Popover & Mobile Bottom-Sheet (`ShiftPicker`)
 
@@ -124,7 +128,7 @@ Flat-first architecture separated by `1px` `#E2E8F0` borders; shadows are reserv
 ### 5. Export PNG Canvas (`ExportCanvas`)
 
 - Off-screen or modal-preview container locked at `width: 1200px`, `background: #FFFFFF`, `padding: 24px`.
-- Strips all interactive controls, guardrail warnings, and off-site headcount breakdowns—rendering clean division headers, crisp `ShiftBadge` pills, `BAKING` PIC row, and `TOTAL MASUK / OFF` rows ready for WhatsApp compression.
+- Strips all interactive controls and guardrail warnings—rendering clean division headers, crisp `ShiftBadge` pills, `BAKING` PIC row, `TOTAL MASUK / OFF / FISIK / BKO` summary rows, the compact `ShiftLegend` bar, and approval signatures ready for WhatsApp compression.
 
 ### 6. Monthly Employee Analytics Card / Row (`AnalyticsTable`)
 
@@ -142,7 +146,7 @@ Flat-first architecture separated by `1px` `#E2E8F0` borders; shadows are reserv
 
 ## Accessibility & Ergonomics
 
-- **Contrast Compliance:** Every pastel badge background/foreground pair maintains a minimum **7:1 WCAG AAA** contrast ratio (`#991B1B` on `#FEE2E2`, `#92400E` on `#FEF3C7`, `#1E40AF` on `#DBEAFE`, `#065F46` on `#D1FAE5`).
+- **Contrast Compliance:** Every solid badge background/foreground pair maintains accessible **WCAG AA/AAA** contrast (`#FFFFFF` on `#0284C7`, `#EA580C`, `#0D9488`, `#4338CA`, `#7C3AED`, `#16A34A`, `#854D0E`, and `#DC2626`; `#18181B` on `#F59E0B`; `#475569` on `#E2E8F0`). All `<select>` controls also apply consistent `appearance: none` + `padding-right: 2.25rem` with a custom `16px` chevron at `right 0.65rem center` so labels never collide with the dropdown arrow.
 - **Non-Color Redundancy:** Statuses never rely on color alone—each cell carries an explicit uppercase code (`OFF`, `HP/S`, `RYL`), and guardrail warnings pair Soft Gold fills with alert icons and descriptive text.
 - **Keyboard-First Navigation:** Full arrow-key grid traversal (`↑` `↓` `←` `→`), `Delete`/`Backspace` to clear cell, `Escape` to close picker, and `Ctrl/Cmd + Z` undo support in local store.
 
@@ -190,27 +194,65 @@ Flat-first architecture separated by `1px` `#E2E8F0` borders; shadows are reserv
   --color-brand-hover: #4338ca;
   --color-brand-soft: #eef2ff;
 
-  /* Semantic Shift Badges */
-  --color-shift-p-bg: #fef3c7;
-  --color-shift-p-text: #92400e;
-  --color-shift-m-bg: #e0e7ff;
-  --color-shift-m-text: #3730a3;
-  --color-shift-s-bg: #dbeafe;
-  --color-shift-s-text: #1e40af;
-  --color-shift-hp-bg: #f3e8ff;
-  --color-shift-hp-text: #6b21a8;
-  --color-shift-full-bg: #d1fae5;
-  --color-shift-full-text: #065f46;
-  --color-shift-off-bg: #fee2e2;
-  --color-shift-off-text: #991b1b;
-  --color-shift-x-bg: #f8fafc;
-  --color-shift-x-text: #94a3b8;
+  /* Semantic Shift Badges (10 Curated High-Contrast Solid Hues) */
+  --color-shift-p-bg: #0284c7;
+  --color-shift-p-text: #ffffff;
+  --color-shift-p-border: #0369a1;
+  --color-shift-pguide-bg: #ea580c;
+  --color-shift-pguide-text: #ffffff;
+  --color-shift-pguide-border: #c2410c;
+  --color-shift-m-bg: #f59e0b;
+  --color-shift-m-text: #18181b;
+  --color-shift-m-border: #d97706;
+  --color-shift-hp-bg: #0d9488;
+  --color-shift-hp-text: #ffffff;
+  --color-shift-hp-border: #0f766e;
+  --color-shift-s-bg: #4338ca;
+  --color-shift-s-text: #ffffff;
+  --color-shift-s-border: #3730a3;
+  --color-shift-hps-bg: #7c3aed;
+  --color-shift-hps-text: #ffffff;
+  --color-shift-hps-border: #6d28d9;
+  --color-shift-mod-bg: #16a34a;
+  --color-shift-mod-text: #ffffff;
+  --color-shift-mod-border: #15803d;
+  --color-shift-full-bg: #854d0e;
+  --color-shift-full-text: #ffffff;
+  --color-shift-full-border: #713f12;
+  --color-shift-off-bg: #dc2626;
+  --color-shift-off-text: #ffffff;
+  --color-shift-off-border: #b91c1c;
+  --color-shift-x-bg: #e2e8f0;
+  --color-shift-x-text: #475569;
+  --color-shift-x-border: #cbd5e1;
   --color-shift-bko-bg: #ffedd5;
   --color-shift-bko-text: #9a3412;
+
+  /* UI Operational Status Tokens (Decoupled from Shift Codes) */
+  --color-status-success-bg: #dcfce7;
+  --color-status-success-text: #15803d;
+  --color-status-success-border: #bbf7d0;
+  --color-status-danger-bg: #ffe4e6;
+  --color-status-danger-text: #be123c;
+  --color-status-danger-border: #fecdd3;
+  --color-status-amber-bg: #fef3c7;
+  --color-status-amber-text: #b45309;
 
   /* Fonts */
   --font-sans:
     "Inter", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.65rem center;
+    background-repeat: no-repeat;
+    background-size: 16px 16px;
+    padding-right: 2.25rem;
+  }
 }
 ```

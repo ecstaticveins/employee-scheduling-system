@@ -14,7 +14,7 @@ export async function ScheduleList() {
 
   if (error) {
     return (
-      <div className="rounded-xl border border-shift-off-text/20 bg-shift-off-bg p-5 text-[13.5px] text-shift-off-text">
+      <div className="rounded-xl border border-status-danger-border bg-status-danger-bg p-5 text-[13.5px] text-status-danger-text">
         Gagal memuat daftar jadwal dari server. Silakan muat ulang halaman.
       </div>
     );

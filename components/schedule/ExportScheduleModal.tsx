@@ -232,7 +232,7 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
               </span>
             </div>
           ) : errorMessage ? (
-            <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-shift-off-text/20 bg-shift-off-bg p-6 text-center text-[13px] text-shift-off-text">
+            <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-status-danger-border bg-status-danger-bg p-6 text-center text-[13px] text-status-danger-text">
               <AlertCircle className="h-6 w-6" />
               <span>{errorMessage}</span>
               <button
@@ -260,13 +260,13 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle bg-card px-5 py-3.5">
           <div className="text-[12px]">
             {copyFeedback === "copied" && (
-              <span className="inline-flex items-center gap-1.5 font-medium text-shift-full-text">
+              <span className="inline-flex items-center gap-1.5 font-medium text-status-success-text">
                 <Check className="h-4 w-4" />
                 Gambar disalin! Siap paste (Ctrl/Cmd+V) ke WhatsApp.
               </span>
             )}
             {copyFeedback === "error" && copyErrorText && (
-              <span className="inline-flex items-center gap-1.5 font-medium text-shift-off-text">
+              <span className="inline-flex items-center gap-1.5 font-medium text-status-danger-text">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 {copyErrorText}
               </span>

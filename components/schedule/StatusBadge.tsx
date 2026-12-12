@@ -17,7 +17,7 @@ const STATUS_STYLES: Record<
   APPROVED: {
     label: "APPROVED",
     className:
-      "bg-shift-full-bg text-shift-full-text border border-shift-full-text/20",
+      "bg-status-success-bg text-status-success-text border border-status-success-border",
   },
 };
 

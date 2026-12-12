@@ -200,8 +200,8 @@ export function ShiftRequestsPanel({
           role="status"
           className={`mt-2.5 flex items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px] font-medium ${
             feedback.type === "error"
-              ? "border-shift-off-text/20 bg-shift-off-bg text-shift-off-text"
-              : "border-shift-full-text/20 bg-shift-full-bg text-shift-full-text"
+              ? "border-status-danger-border bg-status-danger-bg text-status-danger-text"
+              : "border-status-success-border bg-status-success-bg text-status-success-text"
           }`}
         >
           {feedback.type === "error" ? (
@@ -232,8 +232,8 @@ export function ShiftRequestsPanel({
                     <span
                       className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10.5px] font-bold ${
                         req.request_type === "OFF_REQUEST"
-                          ? "bg-shift-off-bg text-shift-off-text"
-                          : "bg-shift-m-bg text-shift-m-text"
+                          ? "bg-status-danger-bg text-status-danger-text"
+                          : "bg-brand-soft text-brand"
                       }`}
                     >
                       {req.request_type === "OFF_REQUEST" ? (
@@ -281,7 +281,7 @@ export function ShiftRequestsPanel({
                         : "Tolak pengajuan"
                     }
                     onClick={() => handleDecision(req, "REJECTED")}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-shift-off-text/25 bg-shift-off-bg px-2.5 text-[12px] font-semibold text-shift-off-text transition-colors hover:bg-shift-off-text hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-status-danger-border bg-status-danger-bg px-2.5 text-[12px] font-semibold text-status-danger-text transition-colors hover:bg-status-danger-text hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {isRowBusy ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -302,7 +302,7 @@ export function ShiftRequestsPanel({
                           : "Setujui tukar shift"
                     }
                     onClick={() => handleDecision(req, "APPROVED")}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-shift-full-text px-3 text-[12px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-status-success-text px-3 text-[12px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {isRowBusy ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />

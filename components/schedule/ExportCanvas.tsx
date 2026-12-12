@@ -17,7 +17,7 @@ import {
   type StoreDailyTask,
   type StoreShiftEntry,
 } from "@/store/useScheduleStore";
-import { ShiftBadge } from "@/components/schedule/ShiftBadge";
+import { ShiftBadge, ShiftLegend } from "@/components/schedule/ShiftBadge";
 
 const SHORT_MONTHS = [
   "Jan",
@@ -709,6 +709,11 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
               </tr>
             </tfoot>
           </table>
+        </div>
+
+        {/* Keterangan Kode & Warna (Legend) */}
+        <div style={{ marginTop: "12px" }}>
+          <ShiftLegend compact homeBranchCode={homeBranchCode} />
         </div>
 
         {/* Footer Catatan & Tanda Tangan / Persetujuan */}

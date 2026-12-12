@@ -36,7 +36,7 @@ async function ScheduleDetailContent({
         className="rounded-xl border border-border-subtle bg-card p-8 text-center"
         style={{ boxShadow: "var(--shadow-card)" }}
       >
-        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-shift-off-bg text-shift-off-text">
+        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-status-danger-bg text-status-danger-text">
           <CalendarRange className="h-5 w-5" />
         </div>
         <h1 className="text-[18px] font-bold text-ink">

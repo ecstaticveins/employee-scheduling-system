@@ -64,13 +64,13 @@ function getStatusDisplay(status: string): {
     case "APPROVED":
       return {
         label: "Disetujui",
-        className: "bg-shift-full-bg text-shift-full-text",
+        className: "bg-status-success-bg text-status-success-text",
         Icon: CheckCircle2,
       };
     case "REJECTED":
       return {
         label: "Ditolak",
-        className: "bg-shift-off-bg text-shift-off-text",
+        className: "bg-status-danger-bg text-status-danger-text",
         Icon: XCircle,
       };
     default:
@@ -351,8 +351,8 @@ export function CrewRequestPortal({
             role="alert"
             className={`flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-[13px] font-medium ${
               formFeedback.type === "error"
-                ? "border-shift-off-text/20 bg-shift-off-bg text-shift-off-text"
-                : "border-shift-full-text/20 bg-shift-full-bg text-shift-full-text"
+                ? "border-status-danger-border bg-status-danger-bg text-status-danger-text"
+                : "border-status-success-border bg-status-success-bg text-status-success-text"
             }`}
           >
             {formFeedback.type === "error" ? (
@@ -384,7 +384,7 @@ export function CrewRequestPortal({
               }
               setFormFeedback(null);
             }}
-            className="h-11 w-full rounded-lg border border-border-subtle bg-card px-3 text-[14px] font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+            className="h-11 w-full rounded-lg border border-border-subtle bg-card pl-3 text-[14px] font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
           >
             <option value="">— Pilih Nama Kru —</option>
             {groupedEmployees.map(({ division, members }) => (
@@ -450,7 +450,7 @@ export function CrewRequestPortal({
               disabled={isSubmitting || !selectedEmployeeId}
               value={targetEmployeeId}
               onChange={(e) => setTargetEmployeeId(e.target.value)}
-              className="h-11 w-full rounded-lg border border-border-subtle bg-card px-3 text-[14px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-sunken"
+              className="h-11 w-full rounded-lg border border-border-subtle bg-card pl-3 text-[14px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-sunken"
             >
               <option value="">
                 {selectedEmployeeId
@@ -566,7 +566,7 @@ export function CrewRequestPortal({
         </div>
 
         {historyError && (
-          <div className="mb-3 rounded-lg border border-shift-off-text/20 bg-shift-off-bg px-3 py-2 text-[12.5px] text-shift-off-text">
+          <div className="mb-3 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-[12.5px] text-status-danger-text">
             {historyError}
           </div>
         )}
@@ -609,8 +609,8 @@ export function CrewRequestPortal({
                     <span
                       className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[11px] font-bold ${
                         req.request_type === "OFF_REQUEST"
-                          ? "bg-shift-off-bg text-shift-off-text"
-                          : "bg-shift-m-bg text-shift-m-text"
+                          ? "bg-status-danger-bg text-status-danger-text"
+                          : "bg-brand-soft text-brand"
                       }`}
                     >
                       {req.request_type === "OFF_REQUEST"

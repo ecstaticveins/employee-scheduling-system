@@ -26,6 +26,7 @@ import type {
   DivisionRow,
   EmployeeRow,
 } from "@/store/useScheduleStore";
+import { getShiftBadgeStyle } from "@/components/schedule/ShiftBadge";
 
 interface SettingsManagerProps {
   divisions: DivisionRow[];
@@ -280,8 +281,8 @@ export function SettingsManager({
           role="status"
           className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-[13px] font-medium ${
             feedback.type === "error"
-              ? "border-shift-off-text/20 bg-shift-off-bg text-shift-off-text"
-              : "border-shift-full-text/20 bg-shift-full-bg text-shift-full-text"
+              ? "border-status-danger-border bg-status-danger-bg text-status-danger-text"
+              : "border-status-success-border bg-status-success-bg text-status-success-text"
           }`}
         >
           {feedback.type === "error" ? (
@@ -371,11 +372,9 @@ export function SettingsManager({
                             <td className="px-3 py-2.5">
                               {emp.default_shift ? (
                                 <span
-                                  className={`inline-flex rounded-md px-2 py-0.5 font-mono text-[11px] font-bold ${
-                                    emp.default_shift === "FULL"
-                                      ? "bg-shift-full-bg text-shift-full-text"
-                                      : "border border-border-subtle bg-shift-x-bg text-shift-x-text"
-                                  }`}
+                                  className={`inline-flex rounded-md px-2 py-0.5 font-mono text-[11px] font-bold ${getShiftBadgeStyle(
+                                    emp.default_shift
+                                  )}`}
                                 >
                                   {emp.default_shift}
                                 </span>
@@ -389,8 +388,8 @@ export function SettingsManager({
                               <span
                                 className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold ${
                                   emp.is_active
-                                    ? "bg-shift-full-bg text-shift-full-text"
-                                    : "bg-shift-off-bg text-shift-off-text"
+                                    ? "bg-status-success-bg text-status-success-text"
+                                    : "bg-status-danger-bg text-status-danger-text"
                                 }`}
                               >
                                 {emp.is_active ? "AKTIF" : "NONAKTIF"}
@@ -415,8 +414,8 @@ export function SettingsManager({
                                   }
                                   className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[12px] font-semibold transition-colors disabled:opacity-50 ${
                                     emp.is_active
-                                      ? "border-shift-off-text/25 bg-shift-off-bg text-shift-off-text hover:bg-shift-off-text hover:text-white"
-                                      : "border-shift-full-text/25 bg-shift-full-bg text-shift-full-text hover:bg-shift-full-text hover:text-white"
+                                      ? "border-status-danger-border bg-status-danger-bg text-status-danger-text hover:bg-status-danger-text hover:text-white"
+                                      : "border-status-success-border bg-status-success-bg text-status-success-text hover:bg-status-success-text hover:text-white"
                                   }`}
                                 >
                                   {isRowPending ? (
@@ -573,8 +572,8 @@ export function SettingsManager({
                           <span
                             className={`inline-flex rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold ${
                               branch.is_active
-                                ? "bg-shift-full-bg text-shift-full-text"
-                                : "bg-shift-off-bg text-shift-off-text"
+                                ? "bg-status-success-bg text-status-success-text"
+                                : "bg-status-danger-bg text-status-danger-text"
                             }`}
                           >
                             {branch.is_active ? "AKTIF" : "NONAKTIF"}
@@ -593,8 +592,8 @@ export function SettingsManager({
                               onClick={() => handleToggleBranchActive(branch)}
                               className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[12px] font-semibold transition-colors disabled:opacity-50 ${
                                 branch.is_active
-                                  ? "border-shift-off-text/25 bg-shift-off-bg text-shift-off-text hover:bg-shift-off-text hover:text-white"
-                                  : "border-shift-full-text/25 bg-shift-full-bg text-shift-full-text hover:bg-shift-full-text hover:text-white"
+                                  ? "border-status-danger-border bg-status-danger-bg text-status-danger-text hover:bg-status-danger-text hover:text-white"
+                                  : "border-status-success-border bg-status-success-bg text-status-success-text hover:bg-status-success-text hover:text-white"
                               }`}
                             >
                               {isRowPending ? (
@@ -662,7 +661,7 @@ export function SettingsManager({
               {modalError && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-lg border border-shift-off-text/20 bg-shift-off-bg px-3 py-2 text-[12.5px] text-shift-off-text"
+                  className="flex items-start gap-2 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-[12.5px] text-status-danger-text"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{modalError}</span>
@@ -737,7 +736,7 @@ export function SettingsManager({
                         division_id: e.target.value,
                       })
                     }
-                    className="h-9 w-full rounded-lg border border-border-subtle bg-card px-2.5 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                    className="h-9 w-full rounded-lg border border-border-subtle bg-card pl-3 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
                   >
                     {sortedDivisions.map((div) => (
                       <option key={div.id} value={div.id}>
@@ -790,7 +789,7 @@ export function SettingsManager({
                         default_shift: e.target.value,
                       })
                     }
-                    className="h-9 w-full rounded-lg border border-border-subtle bg-card px-2.5 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                    className="h-9 w-full rounded-lg border border-border-subtle bg-card pl-3 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
                   >
                     <option value="">Kosong (Diisi manual)</option>
                     <option value="FULL">FULL (Security)</option>

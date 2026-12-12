@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/client";
 import { addDaysISO, getIndonesianDayName } from "@/lib/date-utils";
 import {
   applyRestPatternAutoFill,
+  generateWeeklyAutoFill,
+  type GenerateWeeklyAutoFillResult,
   type ScheduleEmployee,
   type ScheduleEntryInput,
 } from "@/lib/schedule-engine";
@@ -52,6 +54,8 @@ export interface InitializeSchedulePayload {
   entries: ShiftEntryRow[];
   dailyTasks: DailyTaskRow[];
   previousSundayEntries: ShiftEntryRow[];
+  previousWeekEntries?: ShiftEntryRow[];
+  monthlyBakingCounts?: Record<string, number>;
   hasPreviousSchedule: boolean;
 }
 
@@ -64,6 +68,8 @@ interface ScheduleStoreState {
   entries: Record<string, StoreShiftEntry>;
   dailyTasks: Record<string, StoreDailyTask>;
   previousSundayEntries: Record<string, StoreShiftEntry>;
+  previousWeekEntries: StoreShiftEntry[];
+  monthlyBakingCounts: Record<string, number>;
   hasPreviousSchedule: boolean;
   syncStatus: SyncStatus;
   syncError: string | null;
@@ -80,6 +86,7 @@ interface ScheduleStoreState {
   }) => void;
   clearCellShift: (employeeId: string, shiftDate: string) => void;
   setBakingEmployee: (taskDate: string, employeeId: string | null) => void;
+  runWeeklyAutoFill: () => Promise<GenerateWeeklyAutoFillResult["stats"]>;
   dismissPrompt: (promptId: string) => void;
   retrySync: () => Promise<void>;
 }
@@ -293,6 +300,8 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
     entries: {},
     dailyTasks: {},
     previousSundayEntries: {},
+    previousWeekEntries: [],
+    monthlyBakingCounts: {},
     hasPreviousSchedule: false,
     syncStatus: "IDLE",
     syncError: null,
@@ -340,6 +349,17 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
         };
       }
 
+      const prevWeekList: StoreShiftEntry[] = (
+        payload.previousWeekEntries ?? payload.previousSundayEntries
+      ).map((row) => ({
+        schedule_id: row.schedule_id,
+        employee_id: row.employee_id,
+        shift_date: row.shift_date,
+        shift_code: row.shift_code,
+        branch_code: row.branch_code,
+        is_auto_filled: row.is_auto_filled,
+      }));
+
       set({
         schedule: payload.schedule,
         divisions: payload.divisions,
@@ -349,6 +369,8 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
         entries: entriesRecord,
         dailyTasks: tasksRecord,
         previousSundayEntries: prevSundayRecord,
+        previousWeekEntries: prevWeekList,
+        monthlyBakingCounts: payload.monthlyBakingCounts ?? {},
         hasPreviousSchedule: payload.hasPreviousSchedule,
         syncStatus: "IDLE",
         syncError: null,
@@ -578,6 +600,110 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
       });
 
       scheduleDebouncedSave();
+    },
+
+    runWeeklyAutoFill: async () => {
+      const state = get();
+      const schedule = state.schedule;
+      if (!schedule) {
+        return {
+          filledCellsCount: 0,
+          assignedOffCount: 0,
+          assignedBakingCount: 0,
+        };
+      }
+
+      const result = generateWeeklyAutoFill({
+        schedule: {
+          startDate: schedule.start_date,
+          endDate: schedule.end_date,
+        },
+        divisions: state.divisions.map((div) => ({
+          id: div.id,
+          name: div.name,
+          sortOrder: div.sort_order,
+        })),
+        employees: toEngineEmployees(state.employees, state.divisions),
+        existingEntries: toEngineEntries(state.entries),
+        previousWeekEntries: state.previousWeekEntries.map((entry) => ({
+          employeeId: entry.employee_id,
+          shiftDate: entry.shift_date,
+          shiftCode: entry.shift_code,
+          branchCode: entry.branch_code,
+          isAutoFilled: entry.is_auto_filled,
+        })),
+        existingDailyTasks: Object.values(state.dailyTasks).map((task) => ({
+          taskDate: task.task_date,
+          taskName: task.task_name,
+          employeeId: task.employee_id,
+        })),
+        monthlyBakingCounts: state.monthlyBakingCounts,
+        homeBranchCode: state.homeBranchCode,
+      });
+
+      if (
+        result.newEntries.length === 0 &&
+        result.newDailyTasks.length === 0
+      ) {
+        return result.stats;
+      }
+
+      const nextEntries = { ...state.entries };
+      const filledKeys = new Set<string>();
+
+      for (const cell of result.newEntries) {
+        const key = entryMapKey(cell.employeeId, cell.shiftDate);
+        const storeEntry: StoreShiftEntry = {
+          schedule_id: schedule.id,
+          employee_id: cell.employeeId,
+          shift_date: cell.shiftDate,
+          shift_code: cell.shiftCode,
+          branch_code: cell.branchCode,
+          is_auto_filled: true,
+        };
+        nextEntries[key] = storeEntry;
+        filledKeys.add(key);
+        pendingEntryMutations.set(key, {
+          type: "upsert",
+          entry: storeEntry,
+        });
+      }
+
+      const nextTasks = { ...state.dailyTasks };
+      for (const task of result.newDailyTasks) {
+        const key = taskMapKey(task.taskDate, task.taskName);
+        const storeTask: StoreDailyTask = {
+          schedule_id: schedule.id,
+          task_date: task.taskDate,
+          task_name: task.taskName,
+          employee_id: task.employeeId,
+        };
+        nextTasks[key] = storeTask;
+        pendingTaskMutations.set(key, {
+          type: "upsert",
+          task: storeTask,
+        });
+      }
+
+      const nextPrompts = state.prompts.filter((prompt) => {
+        if (prompt.type === "WEEKEND_CHOICE" && prompt.targetDate) {
+          return !filledKeys.has(
+            entryMapKey(prompt.employeeId, prompt.targetDate)
+          );
+        }
+        return true;
+      });
+
+      set({
+        entries: nextEntries,
+        dailyTasks: nextTasks,
+        prompts: nextPrompts,
+        syncStatus: "SAVING",
+        syncError: null,
+      });
+
+      await flushPendingSaves();
+      return result.stats;
     },
 
     dismissPrompt: (promptId) => {

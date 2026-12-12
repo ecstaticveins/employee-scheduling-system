@@ -77,6 +77,8 @@ interface ScheduleMatrixProps {
   initialEntries: ShiftEntryRow[];
   initialDailyTasks: DailyTaskRow[];
   previousSundayEntries: ShiftEntryRow[];
+  previousWeekEntries?: ShiftEntryRow[];
+  monthlyBakingCounts?: Record<string, number>;
   hasPreviousSchedule: boolean;
 }
 
@@ -88,6 +90,8 @@ export function ScheduleMatrix({
   initialEntries,
   initialDailyTasks,
   previousSundayEntries,
+  previousWeekEntries,
+  monthlyBakingCounts,
   hasPreviousSchedule,
 }: ScheduleMatrixProps) {
   const storeSchedule = useScheduleStore((s) => s.schedule);
@@ -135,6 +139,8 @@ export function ScheduleMatrix({
       entries: initialEntries,
       dailyTasks: initialDailyTasks,
       previousSundayEntries,
+      previousWeekEntries,
+      monthlyBakingCounts,
       hasPreviousSchedule,
     });
   }, [
@@ -147,6 +153,8 @@ export function ScheduleMatrix({
     initialEntries,
     initialDailyTasks,
     previousSundayEntries,
+    previousWeekEntries,
+    monthlyBakingCounts,
     hasPreviousSchedule,
   ]);
 

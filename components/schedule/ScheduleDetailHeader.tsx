@@ -7,9 +7,11 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Info,
   Loader2,
   LockOpen,
   RotateCcw,
+  Wand2,
   X,
 } from "lucide-react";
 import {
@@ -49,12 +51,59 @@ export function ScheduleDetailHeader({
     normalizeScheduleStatus(status)
   );
   const [isResetDialogOpen, setIsResetDialogOpen] = useState(false);
+  const [isAutoFilling, setIsAutoFilling] = useState(false);
   const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
+    type: "success" | "info" | "error";
     message: string;
   } | null>(null);
   const [isStatusPending, startStatusTransition] = useTransition();
   const [isResetPending, startResetTransition] = useTransition();
+
+  async function handleAutoFill() {
+    if (currentStatus === "APPROVED" || isAutoFilling) return;
+    setFeedback(null);
+    setIsAutoFilling(true);
+
+    try {
+      const stats = await useScheduleStore.getState().runWeeklyAutoFill();
+      const storeSyncStatus = useScheduleStore.getState().syncStatus;
+      const storeSyncError = useScheduleStore.getState().syncError;
+
+      if (storeSyncStatus === "ERROR") {
+        setFeedback({
+          type: "error",
+          message:
+            storeSyncError ??
+            "Auto-fill berhasil di tampilan lokal, tetapi gagal menyimpan ke server. Klik Coba Lagi di toolbar matriks.",
+        });
+        return;
+      }
+
+      if (stats.filledCellsCount === 0 && stats.assignedBakingCount === 0) {
+        setFeedback({
+          type: "info",
+          message:
+            "Semua sel jadwal sudah terisi. Gunakan Reset Jadwal jika ingin mengulang otomatis.",
+        });
+        return;
+      }
+
+      if (stats.filledCellsCount === 0 && stats.assignedBakingCount > 0) {
+        setFeedback({
+          type: "success",
+          message: `Semua sel shift sudah terisi. Berhasil melengkapi ${stats.assignedBakingCount} tugas Baking.`,
+        });
+        return;
+      }
+
+      setFeedback({
+        type: "success",
+        message: `Berhasil melengkapi ${stats.filledCellsCount} sel kosong & ${stats.assignedBakingCount} tugas Baking.`,
+      });
+    } finally {
+      setIsAutoFilling(false);
+    }
+  }
 
   function handleStatusChange(nextStatus: ScheduleStatus) {
     if (nextStatus === currentStatus) return;
@@ -136,7 +185,7 @@ export function ScheduleDetailHeader({
               <select
                 id="schedule-status-select"
                 value={currentStatus}
-                disabled={isStatusPending || isResetPending}
+                disabled={isStatusPending || isResetPending || isAutoFilling}
                 onChange={(e) =>
                   handleStatusChange(e.target.value as ScheduleStatus)
                 }
@@ -155,6 +204,30 @@ export function ScheduleDetailHeader({
 
             <ExportScheduleButton />
 
+            <button
+              type="button"
+              disabled={
+                isAutoFilling ||
+                isResetPending ||
+                isStatusPending ||
+                currentStatus === "APPROVED"
+              }
+              title={
+                currentStatus === "APPROVED"
+                  ? "Buka revisi terlebih dahulu untuk menjalankan Auto-Fill"
+                  : "Lengkapi sel kosong menggunakan aturan Hybrid 4-Tahap"
+              }
+              onClick={() => void handleAutoFill()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand/30 bg-brand-soft px-3 text-[13px] font-semibold text-brand transition-colors hover:bg-brand hover:text-white focus:outline-none focus:ring-2 focus:ring-brand/25 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isAutoFilling ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Wand2 className="h-3.5 w-3.5" />
+              )}
+              <span>{isAutoFilling ? "Mengisi..." : "Auto-Fill Jadwal"}</span>
+            </button>
+
             {currentStatus === "APPROVED" && (
               <button
                 type="button"
@@ -170,7 +243,10 @@ export function ScheduleDetailHeader({
             <button
               type="button"
               disabled={
-                isResetPending || isStatusPending || currentStatus === "APPROVED"
+                isAutoFilling ||
+                isResetPending ||
+                isStatusPending ||
+                currentStatus === "APPROVED"
               }
               title={
                 currentStatus === "APPROVED"
@@ -192,11 +268,15 @@ export function ScheduleDetailHeader({
             className={`mt-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px] font-medium ${
               feedback.type === "error"
                 ? "border-shift-off-text/20 bg-shift-off-bg text-shift-off-text"
-                : "border-shift-full-text/20 bg-shift-full-bg text-shift-full-text"
+                : feedback.type === "info"
+                  ? "border-brand/25 bg-brand-soft text-brand"
+                  : "border-shift-full-text/20 bg-shift-full-bg text-shift-full-text"
             }`}
           >
             {feedback.type === "error" ? (
               <AlertTriangle className="h-4 w-4 shrink-0" />
+            ) : feedback.type === "info" ? (
+              <Info className="h-4 w-4 shrink-0" />
             ) : (
               <CheckCircle2 className="h-4 w-4 shrink-0" />
             )}

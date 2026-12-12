@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   applyRestPatternAutoFill,
   calculateDailyHeadcount,
+  generateWeeklyAutoFill,
   getAvailableBakingCrew,
   validateScheduleWarnings,
   type ScheduleEmployee,
@@ -291,5 +292,230 @@ describe("validateScheduleWarnings", () => {
           w.employeeId === "emp-dimas"
       )
     );
+  });
+});
+
+describe("generateWeeklyAutoFill", () => {
+  const DIVISIONS = [
+    { id: "div-cafe", name: "CAFE", sortOrder: 1 },
+    { id: "div-guide", name: "GUIDE", sortOrder: 2 },
+    { id: "div-tek", name: "TEKNIKAL & SECURITY", sortOrder: 3 },
+  ];
+
+  const FULL_EMPLOYEES: ScheduleEmployee[] = [
+    {
+      id: "emp-putri",
+      name: "PUTRI",
+      jobdesk: "Supervisor",
+      divisionName: "CAFE",
+      isBackup: false,
+      isActive: true,
+      defaultShift: null,
+      sortOrder: 1,
+    },
+    {
+      id: "emp-caca",
+      name: "CACA",
+      jobdesk: "Cashier",
+      divisionName: "CAFE",
+      isBackup: false,
+      isActive: true,
+      defaultShift: null,
+      sortOrder: 2,
+    },
+    {
+      id: "emp-nazhwa",
+      name: "NAZHWA",
+      jobdesk: "Cashier",
+      divisionName: "CAFE",
+      isBackup: false,
+      isActive: true,
+      defaultShift: null,
+      sortOrder: 3,
+    },
+    {
+      id: "emp-dimas",
+      name: "DIMAS",
+      jobdesk: "Commies",
+      divisionName: "CAFE",
+      isBackup: false,
+      isActive: true,
+      defaultShift: null,
+      sortOrder: 4,
+    },
+    {
+      id: "emp-backup-cafe",
+      name: "(BACKUP)",
+      jobdesk: "Backup Cafe",
+      divisionName: "CAFE",
+      isBackup: true,
+      isActive: true,
+      defaultShift: "X",
+      sortOrder: 5,
+    },
+    {
+      id: "emp-luluk",
+      name: "LULUK",
+      jobdesk: "Guide",
+      divisionName: "GUIDE",
+      isBackup: false,
+      isActive: true,
+      defaultShift: null,
+      sortOrder: 1,
+    },
+    {
+      id: "emp-ela",
+      name: "ELA",
+      jobdesk: "Guide",
+      divisionName: "GUIDE",
+      isBackup: false,
+      isActive: true,
+      defaultShift: null,
+      sortOrder: 2,
+    },
+    {
+      id: "emp-akbar",
+      name: "AKBAR",
+      jobdesk: "Supervisor",
+      divisionName: "TEKNIKAL & SECURITY",
+      isBackup: false,
+      isActive: true,
+      defaultShift: null,
+      sortOrder: 1,
+    },
+    {
+      id: "emp-andi",
+      name: "ANDI",
+      jobdesk: "Security",
+      divisionName: "TEKNIKAL & SECURITY",
+      isBackup: false,
+      isActive: true,
+      defaultShift: "FULL",
+      sortOrder: 2,
+    },
+  ];
+
+  it("fills only empty cells, respects existing entries, enforces supervisor pairing, anti-clopening, guide minimum, and baking rotation", () => {
+    const existingEntries: ScheduleEntryInput[] = [
+      // Manual / pre-approved entries that MUST NOT be overwritten
+      { employeeId: "emp-putri", shiftDate: "2026-12-07", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-08", shiftCode: "OFF", branchCode: "TSM" }, // approved portal OFF on Tue -> Mon P, Wed HP/S
+      { employeeId: "emp-dimas", shiftDate: "2026-12-10", shiftCode: "RYL", branchCode: "RYL" }, // BKO on Thu
+      ...WEEK_DATES.map((date) => ({
+        employeeId: "emp-andi",
+        shiftDate: date,
+        shiftCode: "FULL",
+        branchCode: "TSM",
+      })),
+      ...WEEK_DATES.map((date) => ({
+        employeeId: "emp-backup-cafe",
+        shiftDate: date,
+        shiftCode: "X",
+        branchCode: "TSM",
+      })),
+    ];
+
+    const previousWeekEntries: ScheduleEntryInput[] = [
+      // Nazhwa had S on previous Sunday -> Monday MUST NOT be P or HP
+      { employeeId: "emp-nazhwa", shiftDate: "2026-12-06", shiftCode: "S", branchCode: "TSM" },
+      // Nazhwa was OFF on Monday last week -> Monday OFF rotation prefers Tue/Wed
+      { employeeId: "emp-nazhwa", shiftDate: "2026-11-30", shiftCode: "OFF", branchCode: "TSM" },
+      // Luluk was OFF on Monday last week
+      { employeeId: "emp-luluk", shiftDate: "2026-11-30", shiftCode: "OFF", branchCode: "TSM" },
+      // Ela was OFF on Tuesday last week
+      { employeeId: "emp-ela", shiftDate: "2026-12-01", shiftCode: "OFF", branchCode: "TSM" },
+    ];
+
+    const result = generateWeeklyAutoFill({
+      schedule: { startDate: WEEK_START, dates: WEEK_DATES },
+      divisions: DIVISIONS,
+      employees: FULL_EMPLOYEES,
+      existingEntries,
+      previousWeekEntries,
+      existingDailyTasks: [
+        { taskDate: "2026-12-07", taskName: "BAKING", employeeId: "emp-caca" }, // existing BAKING preserved
+      ],
+      monthlyBakingCounts: {
+        "emp-caca": 5,
+        "emp-nazhwa": 3,
+        "emp-dimas": 0,
+        "emp-putri": 4,
+      },
+      homeBranchCode: "TSM",
+    });
+
+    assert.ok(result.stats.filledCellsCount > 0);
+    assert.equal(result.stats.assignedBakingCount, 6); // 7 days - 1 existing
+
+    // All generated cells must have branchCode TSM & isAutoFilled true
+    for (const cell of result.newEntries) {
+      assert.equal(cell.branchCode, "TSM");
+      assert.equal(cell.isAutoFilled, true);
+    }
+
+    // Existing entries preserved untouched
+    const byKey = new Map(
+      result.allEntries.map((e) => [`${e.employeeId}_${e.shiftDate}`, e])
+    );
+    assert.equal(byKey.get("emp-putri_2026-12-07")?.shiftCode, "P");
+    assert.equal(byKey.get("emp-caca_2026-12-08")?.shiftCode, "OFF");
+    assert.equal(byKey.get("emp-dimas_2026-12-10")?.shiftCode, "RYL");
+    assert.equal(byKey.get("emp-dimas_2026-12-10")?.branchCode, "RYL");
+
+    // Caca's P -> OFF -> HP/S locked (Tue OFF -> Mon P, Wed HP/S)
+    assert.equal(byKey.get("emp-caca_2026-12-07")?.shiftCode, "P");
+    assert.equal(byKey.get("emp-caca_2026-12-09")?.shiftCode, "HP/S");
+
+    // Supervisor pairing on Monday: PUTRI=P -> AKBAR=S
+    assert.equal(byKey.get("emp-akbar_2026-12-07")?.shiftCode, "S");
+
+    // Nazhwa had S on prev Sunday -> Monday MUST NOT be P or HP
+    const nazhwaMon = byKey.get("emp-nazhwa_2026-12-07")?.shiftCode;
+    assert.ok(nazhwaMon !== "P" && nazhwaMon !== "HP" && nazhwaMon !== "P (Guide)");
+
+    // Zero clopening warnings across the whole week (including Sunday -> Monday)
+    const warnings = validateScheduleWarnings({
+      dates: WEEK_DATES,
+      employees: FULL_EMPLOYEES,
+      entries: result.allEntries,
+      homeBranchCode: "TSM",
+      previousSundayEntries: previousWeekEntries.filter(
+        (e) => e.shiftDate === "2026-12-06"
+      ),
+    });
+    assert.equal(
+      warnings.filter((w) => w.type === "CLOPENING_RISK").length,
+      0
+    );
+    assert.equal(
+      warnings.filter((w) => w.type === "GUIDE_UNDERSTAFFED").length,
+      0
+    );
+
+    // Existing BAKING on Dec 7 preserved; Dimas (lowest monthly count = 0) gets prioritized on available days
+    assert.equal(
+      result.newDailyTasks.some((t) => t.taskDate === "2026-12-07"),
+      false
+    );
+    assert.ok(
+      result.newDailyTasks.some((t) => t.employeeId === "emp-dimas")
+    );
+
+    // Re-running on already filled grid returns 0 changes
+    const rerun = generateWeeklyAutoFill({
+      schedule: { startDate: WEEK_START, dates: WEEK_DATES },
+      divisions: DIVISIONS,
+      employees: FULL_EMPLOYEES,
+      existingEntries: result.allEntries,
+      previousWeekEntries,
+      existingDailyTasks: [
+        { taskDate: "2026-12-07", taskName: "BAKING", employeeId: "emp-caca" },
+        ...result.newDailyTasks,
+      ],
+      monthlyBakingCounts: {},
+      homeBranchCode: "TSM",
+    });
+    assert.equal(rerun.stats.filledCellsCount, 0);
+    assert.equal(rerun.stats.assignedBakingCount, 0);
   });
 });

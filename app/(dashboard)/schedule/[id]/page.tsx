@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowLeft, CalendarRange } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { addDaysISO } from "@/lib/date-utils";
+import { addDaysISO, getMonthDateRange } from "@/lib/date-utils";
 import { ScheduleDetailHeader } from "@/components/schedule/ScheduleDetailHeader";
 import { ScheduleMatrix } from "@/components/schedule/ScheduleMatrix";
 import { ShiftRequestsPanel } from "@/components/schedule/ShiftRequestsPanel";
@@ -59,6 +59,7 @@ async function ScheduleDetailContent({
   const schedule = scheduleRes.data;
   const prevMondayDate = addDaysISO(schedule.start_date, -7);
   const prevSundayDate = addDaysISO(schedule.start_date, -1);
+  const monthRange = getMonthDateRange(schedule.start_date.slice(0, 7));
 
   const [
     divisionsRes,
@@ -66,6 +67,7 @@ async function ScheduleDetailContent({
     branchesRes,
     entriesRes,
     dailyTasksRes,
+    monthlyBakingTasksRes,
     prevScheduleRes,
     shiftRequestsRes,
   ] = await Promise.all([
@@ -97,6 +99,12 @@ async function ScheduleDetailContent({
       .select("id, schedule_id, task_date, task_name, employee_id, created_at")
       .eq("schedule_id", schedule.id),
     supabase
+      .from("daily_tasks")
+      .select("employee_id")
+      .eq("task_name", "BAKING")
+      .gte("task_date", monthRange.startDate)
+      .lte("task_date", monthRange.endDate),
+    supabase
       .from("schedules")
       .select("id")
       .eq("start_date", prevMondayDate)
@@ -112,20 +120,30 @@ async function ScheduleDetailContent({
       .order("created_at", { ascending: true }),
   ]);
 
-  let previousSundayEntries: NonNullable<typeof entriesRes.data> = [];
+  const monthlyBakingCounts: Record<string, number> = {};
+  for (const row of monthlyBakingTasksRes.data ?? []) {
+    if (!row.employee_id) continue;
+    monthlyBakingCounts[row.employee_id] =
+      (monthlyBakingCounts[row.employee_id] ?? 0) + 1;
+  }
+
+  let previousWeekEntries: NonNullable<typeof entriesRes.data> = [];
   const hasPreviousSchedule = Boolean(prevScheduleRes.data);
 
   if (prevScheduleRes.data) {
-    const prevSunRes = await supabase
+    const prevWeekRes = await supabase
       .from("shift_entries")
       .select(
         "id, schedule_id, employee_id, shift_date, shift_code, branch_code, is_auto_filled, created_at, updated_at"
       )
-      .eq("schedule_id", prevScheduleRes.data.id)
-      .eq("shift_date", prevSundayDate);
+      .eq("schedule_id", prevScheduleRes.data.id);
 
-    previousSundayEntries = prevSunRes.data ?? [];
+    previousWeekEntries = prevWeekRes.data ?? [];
   }
+
+  const previousSundayEntries = previousWeekEntries.filter(
+    (row) => row.shift_date === prevSundayDate
+  );
 
   return (
     <div className="space-y-4">
@@ -150,6 +168,8 @@ async function ScheduleDetailContent({
         initialEntries={entriesRes.data ?? []}
         initialDailyTasks={dailyTasksRes.data ?? []}
         previousSundayEntries={previousSundayEntries}
+        previousWeekEntries={previousWeekEntries}
+        monthlyBakingCounts={monthlyBakingCounts}
         hasPreviousSchedule={hasPreviousSchedule}
       />
     </div>

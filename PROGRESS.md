@@ -6,8 +6,8 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
 
 ## 1. Status Proyek Saat Ini
 
-- **Fase Aktif:** Portal Pengajuan Kru (`/request` & Panel Approval SPV) Selesai
-- **Slice Terakhir Selesai:** Slice 4.2 (Migrasi RLS `anon` `supabase/migrations/20261212_crew_request_rls.sql`, Portal Kru `/request`, & Panel Persetujuan `ShiftRequestsPanel` di `/schedule/[id]`)
+- **Fase Aktif:** Hybrid Auto-Fill Mingguan (Fill Empty Cells Only) Selesai
+- **Slice Terakhir Selesai:** Hybrid Auto-Fill Mingguan (`generateWeeklyAutoFill` 4-Tahap di `lib/schedule-engine.ts`, `runWeeklyAutoFill` di `store/useScheduleStore.ts`, data lintas minggu + `monthlyBakingCounts` di `/schedule/[id]`, & tombol `Auto-Fill Jadwal` di `ScheduleDetailHeader.tsx`)
 - **Fokus Berikutnya:**
   1. Eksekusi file migrasi `supabase/migrations/20261212_crew_request_rls.sql` ke database Supabase agar akses `anon` di `/request` aktif.
   2. Pengujian end-to-end seluruh alur SPV & Kru (opsional Slice 4.1: login khusus role `CREW` untuk melihat jadwal final & rekap shift pribadi).
@@ -31,8 +31,8 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
   - Halaman `/login` khusus SPV tanpa form/link pendaftaran.
   - Protected App Shell (`app/(dashboard)/layout.tsx`) dengan sticky Top Navigation Bar + `<Suspense>` session boundary dan halaman placeholder `/`, `/analytics`, `/settings`.
 - [x] **Slice 1.1b (Manajemen Periode Jadwal):** Daftar periode jadwal mingguan di `/` (`ScheduleList`, format tanggal Indonesia, empty state), modal Buat Jadwal Baru (validasi hari Senin + pratinjau + auto-insert default shift `FULL`/`X`), serta kerangka `/schedule/[id]` (status switcher `DRAFT`/`REVIEW_AM`/`APPROVED` & Reset Jadwal dengan konfirmasi).
-- [x] **Slice 1.2:** Pure logic engine (`lib/schedule-engine.ts` + `lib/date-utils.ts`) untuk pola `P → OFF → HP/S` (`applyRestPatternAutoFill` dengan pengecekan Minggu sebelumnya & pilihan akhir pekan), kalkulator `calculateDailyHeadcount`, filter `getAvailableBakingCrew`, dan validasi non-blocking `validateScheduleWarnings` (`GUIDE_UNDERSTAFFED`, `CLOPENING_RISK`, `WEEKEND_OFF`).
-- [x] **Slice 1.3:** Zustand store (`store/useScheduleStore.ts` — _Optimistic UI_ + _debounced auto-save_ 450ms + auto-fill `P → OFF → HP/S` & konfirmasi weekend/Minggu sebelumnya) & komponen `ScheduleMatrix.tsx` (`ShiftBadge`, `QuickPicker` popover/bottom-sheet, navigasi keyboard + pintasan, _sticky mobile column_, baris `BAKING (CAFE)`, rekap `TOTAL` real-time, & peringatan non-blocking).
+- [x] **Slice 1.2:** Pure logic engine (`lib/schedule-engine.ts` + `lib/date-utils.ts`) untuk pola `P → OFF → HP/S` (`applyRestPatternAutoFill` dengan pengecekan Minggu sebelumnya & pilihan akhir pekan), kalkulator `calculateDailyHeadcount`, filter `getAvailableBakingCrew`, validasi non-blocking `validateScheduleWarnings` (`GUIDE_UNDERSTAFFED`, `CLOPENING_RISK`, `WEEKEND_OFF`), serta **Hybrid Auto-Fill Mingguan** (`generateWeeklyAutoFill` 4 tahap: Supervisor Pair Rule, Rotasi OFF Senin–Kamis, Pola `P → OFF → HP/S` & anti-clopening Minggu→Senin, dan distribusi shift + rotasi `BAKING` Cafe).
+- [x] **Slice 1.3:** Zustand store (`store/useScheduleStore.ts` — _Optimistic UI_ + _debounced auto-save_ 450ms + auto-fill `P → OFF → HP/S` + `runWeeklyAutoFill` batch save) & komponen `ScheduleMatrix.tsx` / `ScheduleDetailHeader.tsx` (`ShiftBadge`, `QuickPicker`, navigasi keyboard + pintasan, _sticky mobile column_, baris `BAKING (CAFE)`, rekap `TOTAL` real-time, peringatan non-blocking, & tombol `Auto-Fill Jadwal`).
 
 ### Fase 2: Approval Workflow, PNG Exporter & Master Data
 

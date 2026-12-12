@@ -174,11 +174,11 @@ export function ScheduleDetailHeader({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <div className="flex w-full items-center gap-2 sm:w-auto">
               <label
                 htmlFor="schedule-status-select"
-                className="text-[12.5px] font-medium text-ink-secondary"
+                className="shrink-0 text-[12.5px] font-medium text-ink-secondary"
               >
                 Status:
               </label>
@@ -189,7 +189,7 @@ export function ScheduleDetailHeader({
                 onChange={(e) =>
                   handleStatusChange(e.target.value as ScheduleStatus)
                 }
-                className="h-9 rounded-lg border border-border-subtle bg-card px-2.5 text-[13px] font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:bg-sunken"
+                className="h-9 flex-1 rounded-lg border border-border-subtle bg-card px-2.5 text-[13px] font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:bg-sunken sm:flex-none"
               >
                 {STATUS_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>

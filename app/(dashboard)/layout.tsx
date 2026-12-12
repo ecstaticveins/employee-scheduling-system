@@ -29,7 +29,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-canvas">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-canvas">
       <header className="sticky top-0 z-30 border-b border-border-subtle bg-card">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-3 py-2.5 sm:px-6">
           <div className="flex items-center gap-4 sm:gap-6">
@@ -64,7 +64,7 @@ export default function DashboardLayout({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-5 sm:px-6 sm:py-6">
+      <main className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-3 py-5 sm:px-6 sm:py-6">
         {children}
       </main>
     </div>

@@ -393,7 +393,7 @@ export function ScheduleMatrix({
     : undefined;
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-3">
       {/* Toolbar: Sync Indicator & Keyboard Shortcuts */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-card px-4 py-2.5">
         <div className="flex items-center gap-2.5">
@@ -568,7 +568,7 @@ export function ScheduleMatrix({
             <tr className="border-b border-border-subtle bg-sunken">
               <th
                 scope="col"
-                className="sticky left-0 z-20 min-w-[190px] border-r border-border-subtle bg-sunken px-3 py-2.5 text-[11.5px] font-bold uppercase tracking-wider text-ink-secondary sm:min-w-[220px]"
+                className="sticky left-0 z-20 w-[138px] min-w-[138px] max-w-[148px] border-r border-border-subtle bg-sunken px-2.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-ink-secondary sm:w-[215px] sm:min-w-[215px] sm:max-w-none sm:px-3 sm:text-[11.5px]"
                 style={{ boxShadow: "var(--shadow-sticky)" }}
               >
                 Karyawan / Jobdesk

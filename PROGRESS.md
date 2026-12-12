@@ -6,11 +6,11 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
 
 ## 1. Status Proyek Saat Ini
 
-- **Fase Aktif:** Hybrid Auto-Fill Mingguan (Fill Empty Cells Only) Selesai
-- **Slice Terakhir Selesai:** Hybrid Auto-Fill Mingguan (`generateWeeklyAutoFill` 4-Tahap di `lib/schedule-engine.ts`, `runWeeklyAutoFill` di `store/useScheduleStore.ts`, data lintas minggu + `monthlyBakingCounts` di `/schedule/[id]`, & tombol `Auto-Fill Jadwal` di `ScheduleDetailHeader.tsx`)
+- **Fase Aktif:** Seluruh Fase (Fase 0 – Fase 4) Tuntas — Siap Rilis Produksi
+- **Slice Terakhir Selesai:** Fase 4 / Item 4.1 (Production Hardening, Audit Responsivitas Mobile `375px–414px`, Dokumentasi Operasional `README.md`, & Verifikasi Build Produksi)
 - **Fokus Berikutnya:**
-  1. Eksekusi file migrasi `supabase/migrations/20261212_crew_request_rls.sql` ke database Supabase agar akses `anon` di `/request` aktif.
-  2. Pengujian end-to-end seluruh alur SPV & Kru (opsional Slice 4.1: login khusus role `CREW` untuk melihat jadwal final & rekap shift pribadi).
+  1. Eksekusi `supabase/schema.sql`, `supabase/seed.sql`, dan `supabase/migrations/20261212_crew_request_rls.sql` di proyek Supabase produksi.
+  2. Deploy ke Vercel dan bagikan tautan `/request` ke grup WhatsApp kru TSM Rungkut.
 
 ---
 
@@ -44,10 +44,10 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
 - [x] **Slice 3.1:** Pure logic engine (`lib/analytics-engine.ts`) untuk agregasi distribusi shift bulanan (`Masuk`, `OFF`, `Pagi`, `Mid/HP`, `Closing (S)`, `MOD`, `FULL`, `BKO`), indeks *Weekend Fairness*, deteksi risiko kelelahan (*clopening* `S`/`HP/S` → `P`/`HP` dan streak kerja beruntun `>= 6` hari lintas minggu), serta rekapitulasi tugas `BAKING` Cafe.
 - [x] **Slice 3.2:** Halaman `/analytics` & `MonthlyAnalyticsDashboard.tsx` dengan filter bulan (`YYYY-MM`) dan divisi, 4 kartu KPI ringkas, tabel matriks keadilan & beban kerja (`JetBrains Mono` `tabular-nums` + badge peringatan lembut), serta panel bar horizontal rotasi PIC `BAKING` Cafe.
 
-### Fase 4: Self-Service Crew Portal (Ekspansi Lanjutan)
+### Fase 4: Portal Pengajuan Kru, Production Hardening & Dokumentasi Rilis
 
-- [ ] **Slice 4.1:** Login khusus role `CREW`, tampilan jadwal final (`APPROVED`), dan rekap shift pribadi.
-- [x] **Slice 4.2:** Portal pengajuan publik mobile-first (`/request`, dikecualikan dari login di `lib/supabase/middleware.ts`), migrasi RLS `anon` (`supabase/migrations/20261212_crew_request_rls.sql`), form pengajuan `OFF_REQUEST` & `SHIFT_SWAP` beserta daftar status pengajuan terbaru, serta `ShiftRequestsPanel` di `/schedule/[id]` (Setujui `OFF_REQUEST` otomatis memperbarui sel ke `OFF` dan memicu auto-fill engine).
+- [x] **4.1 Production Hardening, Audit & Dokumentasi Rilis:** Audit responsivitas mobile (`375px–414px`) seluruh rute (`/`, `/schedule/[id]`, `/analytics`, `/settings`, `/request`, `/login`) untuk mencegah overflow horizontal (`min-w-0`, wrapping tab/tombol header, lebar sticky column optimal), audit konsistensi copy bahasa Indonesia, verifikasi `tsc --noEmit` & `npm run build`, serta penyusunan panduan operasional lengkap di `README.md`.
+- [x] **4.2 Portal Pengajuan Libur & Tukar Shift Kru:** Portal pengajuan publik mobile-first (`/request`, dikecualikan dari login di `lib/supabase/middleware.ts`), migrasi RLS `anon` (`supabase/migrations/20261212_crew_request_rls.sql`), form pengajuan `OFF_REQUEST` & `SHIFT_SWAP` beserta daftar status pengajuan terbaru, serta `ShiftRequestsPanel` di `/schedule/[id]` (Setujui `OFF_REQUEST` otomatis memperbarui sel ke `OFF` dan memicu auto-fill engine).
 
 ---
 
@@ -69,6 +69,8 @@ Agar _AI coding agent_ di sesi berikutnya tidak mengulang diskusi atau menyimpan
 5. **Visual & Ekspor:**
    - Menggunakan palet _Soft Tinted Badges_ (bukan warna primer terang) dan merender ekspor PNG untuk Area Manager melalui kontainer terpisah berlebar tetap `1200px`.
    - Sistem desain _marketing_ ber-padding besar (seperti monday.com/Skylearn) ditolak karena tidak sesuai untuk matriks data padat.
+6. **Portal Kru Tanpa Login (`/request`):**
+   - Diputuskan menggunakan akses publik terbatas berbasis RLS `anon` (`supabase/migrations/20261212_crew_request_rls.sql`) pada halaman `/request` sehingga kru tidak perlu mengelola akun login terpisah, sementara `schedules` dan `shift_entries` tetap tertutup sepenuhnya bagi non-SPV.
 
 ---
 

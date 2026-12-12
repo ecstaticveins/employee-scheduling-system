@@ -115,7 +115,7 @@ export function MonthlyAnalyticsDashboard({
   const monthLabel = formatIndonesianMonthLabel(selectedMonth);
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       {/* Filter Bar: Bulan & Divisi */}
       <div
         className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-card p-3.5 sm:flex-row sm:items-center sm:justify-between"
@@ -371,7 +371,7 @@ export function MonthlyAnalyticsDashboard({
           <table className="w-full min-w-[920px] border-collapse text-left">
             <thead>
               <tr className="border-b border-border-subtle bg-sunken text-[11px] font-bold uppercase tracking-wider text-ink-secondary">
-                <th className="sticky left-0 z-10 min-w-[190px] border-r border-border-subtle bg-sunken px-3.5 py-2.5">
+                <th className="sticky left-0 z-10 min-w-[146px] border-r border-border-subtle bg-sunken px-3 py-2.5 sm:min-w-[190px] sm:px-3.5">
                   Karyawan / Divisi
                 </th>
                 <th className="px-3 py-2.5 text-right">Masuk</th>
@@ -545,7 +545,7 @@ export function MonthlyAnalyticsDashboard({
               return (
                 <div
                   key={item.employeeId}
-                  className="grid grid-cols-[140px_1fr_52px] items-center gap-3 sm:grid-cols-[180px_1fr_60px]"
+                  className="grid grid-cols-[108px_1fr_44px] items-center gap-3 sm:grid-cols-[180px_1fr_60px]"
                 >
                   <div className="truncate">
                     <span className="text-[13px] font-semibold text-ink">

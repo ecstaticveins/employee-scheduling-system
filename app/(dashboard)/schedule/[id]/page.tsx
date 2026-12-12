@@ -9,7 +9,7 @@ import { ShiftRequestsPanel } from "@/components/schedule/ShiftRequestsPanel";
 
 function ScheduleDetailSkeleton() {
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <div className="h-28 animate-pulse rounded-xl border border-border-subtle bg-card p-5" />
       <div className="h-96 animate-pulse rounded-xl border border-border-subtle bg-card p-6" />
     </div>
@@ -146,7 +146,7 @@ async function ScheduleDetailContent({
   );
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <ScheduleDetailHeader
         scheduleId={schedule.id}
         startDate={schedule.start_date}
@@ -182,7 +182,7 @@ export default function ScheduleDetailPage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <section>
+    <section className="min-w-0">
       <Suspense fallback={<ScheduleDetailSkeleton />}>
         <ScheduleDetailContent params={params} />
       </Suspense>

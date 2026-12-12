@@ -220,10 +220,10 @@ export function SettingsManager({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* Tab Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-card p-2">
-        <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border-subtle bg-card p-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -300,7 +300,7 @@ export function SettingsManager({
             Menonaktifkan kru akan menyembunyikan namanya dari pembuatan jadwal
             minggu baru, namun{" "}
             <strong className="text-ink">
-              tidak menghapus riwayat shift_entries
+              tidak menghapus riwayat shift
             </strong>{" "}
             pada jadwal maupun analitik bulan sebelumnya.
           </div>

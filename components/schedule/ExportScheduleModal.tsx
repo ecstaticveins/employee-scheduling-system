@@ -58,6 +58,7 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
   const exportFileName = schedule
     ? `jadwal-xxi-tsm-${schedule.start_date}${showDetails ? "" : "-compact"}.png`
     : "jadwal-xxi-tsm.png";
+  const exportWidth = showDetails ? 1200 : 820;
 
   const generatePng = useCallback(async () => {
     const node = exportRef.current;
@@ -78,8 +79,8 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
 
       const dataUrl = await toPng(node, {
         pixelRatio: 2,
-        width: 1200,
-        backgroundColor: "#FFFFFF",
+        width: exportWidth,
+        backgroundColor: "#F8FAFC",
         cacheBust: true,
       });
 
@@ -91,7 +92,7 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
     } finally {
       setIsGenerating(false);
     }
-  }, []);
+  }, [exportWidth]);
 
   useEffect(() => {
     if (schedule) {
@@ -170,7 +171,7 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
         }
       }}
     >
-      {/* Off-screen fixed 1200px container for consistent high-res PNG capture */}
+      {/* Off-screen fixed container for consistent high-res PNG capture */}
       {schedule && (
         <div
           aria-hidden="true"
@@ -178,7 +179,7 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
             position: "fixed",
             left: "-10000px",
             top: 0,
-            width: "1200px",
+            width: `${exportWidth}px`,
             pointerEvents: "none",
             zIndex: -1,
           }}
@@ -223,10 +224,10 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
                 </>
               ) : (
                 <>
-                  Format ringkas hanya nama karyawan, baking Cafe, hari/tanggal,
-                  &amp; shift (
+                  Format ringkas ramah HP: kartu per divisi, baking Cafe,
+                  hari/tanggal, &amp; shift (
                   <span className="font-mono font-semibold text-ink">
-                    1200px
+                    820px
                   </span>
                   ).
                 </>
@@ -304,7 +305,10 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
               </button>
             </div>
           ) : previewDataUrl ? (
-            <div className="overflow-hidden rounded-lg border border-border-strong bg-white shadow-xs">
+            <div
+              className="mx-auto overflow-hidden rounded-lg border border-border-strong bg-white shadow-xs"
+              style={{ maxWidth: `${exportWidth}px` }}
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={previewDataUrl}

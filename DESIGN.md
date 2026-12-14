@@ -127,8 +127,9 @@ Flat-first architecture separated by `1px` `#E2E8F0` borders; shadows are reserv
 
 ### 5. Export PNG Canvas (`ExportCanvas`)
 
-- Off-screen or modal-preview container locked at `width: 1200px`, `background: #FFFFFF`, `padding: 24px`.
-- Strips all interactive controls and guardrail warnings—rendering clean division headers, crisp `ShiftBadge` pills, `BAKING` PIC row, `TOTAL MASUK / OFF / FISIK / LUAR CABANG` summary rows, the compact `ShiftLegend` bar, and approval signatures ready for WhatsApp compression.
+- Off-screen or modal-preview container with cool-slate floor (`background: #F8FAFC`) supporting two modes via **`Detail (ON/OFF)`** toggle:
+  - **Detail (AM) — `1200px` fixed width:** Separate modern cards per division (`CAFE`, `GUIDE`, `TEKNIKAL & SECURITY`, `CLEANING`) with Indigo left accent bars, repeated weekday/weekend headers on every card, full-cell WCAG-verified pastel tints with deep hue-matched dark text (`#E0F2FE`/`#0369A1` `P`, `#FEF3C7`/`#B45309` `M`, `#E0E7FF`/`#3730A3` `S`, `#EDE9FE`/`#6D28D9` `HP/S`, `#CCFBF1`/`#0F766E` `HP`, `#FFEDD5`/`#C2410C` `P (Guide)`/Luar Cabang, `#DCFCE7`/`#15803D` `MOD`, `#F1F5F9`/`#334155` `FULL`, `#FEE2E2`/`#B91C1C` `OFF`, `#F8FAFC`/`#94A3B8` `X`), highlighted `BAKING (CAFE)` strip, standalone `TOTAL MASUK / OFF / FISIK / LUAR CABANG` summary card, `ShiftLegend`, and approval signatures.
+  - **Compact (Crew) — `820px` phone-optimized width:** High-legibility proportional sizing for WhatsApp on mobile screens, keeping division cards, repeated day headers, `BAKING (CAFE)`, and full-cell pastel shift codes without jobdesk, `Rekap` column, team totals, notes, or signatures.
 
 ### 6. Monthly Employee Analytics Card / Row (`AnalyticsTable`)
 

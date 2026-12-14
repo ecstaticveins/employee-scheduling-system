@@ -66,7 +66,8 @@ export type ScheduleWarningType =
   | "GUIDE_UNDERSTAFFED"
   | "CLOPENING_RISK"
   | "WEEKEND_OFF"
-  | "STREAK_RISK";
+  | "STREAK_RISK"
+  | "SUPERVISOR_OVERLAP";
 
 export interface ScheduleWarning {
   type: ScheduleWarningType;
@@ -282,12 +283,26 @@ export function getAvailableBakingCrew(params: {
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 }
 
+function isLeadOrSupportSupervisor(employee: ScheduleEmployee): "LEAD" | "SUPPORT" | null {
+  const name = normalizeCode(employee.name);
+  const div = normalizeCode(employee.divisionName);
+  const job = normalizeCode(employee.jobdesk);
+  if (name === "PUTRI" || (div === "CAFE" && job === "SUPERVISOR")) {
+    return "LEAD";
+  }
+  if (name === "AKBAR" || (div.includes("TEKNIKAL") && job === "SUPERVISOR")) {
+    return "SUPPORT";
+  }
+  return null;
+}
+
 /**
  * Validates non-blocking operational warnings per day:
  * - GUIDE_UNDERSTAFFED (< 2 active Guide staff + Cashier P (Guide))
- * - CLOPENING_RISK (S on day D followed by P or HP on day D+1)
+ * - CLOPENING_RISK (S or HP/S on day D followed by P, HP, or P (Guide) on day D+1)
  * - WEEKEND_OFF (regular employee scheduled OFF on Friday, Saturday, or Sunday)
  * - STREAK_RISK (cross-week continuous working days >= streakThreshold without OFF)
+ * - SUPERVISOR_OVERLAP (Lead & Support SPV scheduled on the same shift band on the same day)
  */
 export function validateScheduleWarnings(params: {
   dates: string[];
@@ -318,6 +333,13 @@ export function validateScheduleWarnings(params: {
     ...entries,
   ]);
   const warnings: ScheduleWarning[] = [];
+
+  const leadSpv =
+    activeEmployees.find((e) => normalizeCode(e.name) === "PUTRI") ??
+    activeEmployees.find((e) => isLeadOrSupportSupervisor(e) === "LEAD");
+  const supportSpv =
+    activeEmployees.find((e) => normalizeCode(e.name) === "AKBAR") ??
+    activeEmployees.find((e) => isLeadOrSupportSupervisor(e) === "SUPPORT");
 
   for (let i = 0; i < dates.length; i++) {
     const date = dates[i];
@@ -351,14 +373,14 @@ export function validateScheduleWarnings(params: {
         });
       }
 
-      // 3. CLOPENING_RISK: S on previous day -> P or HP on current date
+      // 3. CLOPENING_RISK: S or HP/S on previous day -> P, HP, or P (Guide) on current date
       const prevDate = i > 0 ? dates[i - 1] : addDaysISO(date, -1);
-      if (i > 0 || previousSundayEntries.length > 0) {
+      if (i > 0 || previousSundayEntries.length > 0 || previousWeekEntries.length > 0) {
         const prevEntry = entryMap.get(entryKey(employee.id, prevDate));
         const prevCode = normalizeCode(prevEntry?.shiftCode);
 
         if (
-          prevCode === "S" &&
+          (prevCode === "S" || prevCode === "HP/S") &&
           (code === "P" || code === "HP" || code === "P (GUIDE)")
         ) {
           warnings.push({
@@ -366,12 +388,48 @@ export function validateScheduleWarnings(params: {
             date,
             employeeId: employee.id,
             employeeName: employee.name,
-            message: `${employee.name} berisiko clopening: shift S (${getIndonesianDayName(prevDate)}) diikuti ${entry?.shiftCode.trim()} (${getIndonesianDayName(date)}).`,
+            message: `${employee.name} berisiko clopening: shift ${prevEntry?.shiftCode.trim()} (${getIndonesianDayName(prevDate)}) diikuti ${entry?.shiftCode.trim()} (${getIndonesianDayName(date)}).`,
             meta: {
               previousDate: prevDate,
               previousShift: prevEntry?.shiftCode.trim(),
               nextShift: entry?.shiftCode.trim(),
             },
+          });
+        }
+      }
+    }
+
+    // 4. SUPERVISOR_OVERLAP: Putri & Akbar working at home branch on the exact same shift band
+    if (leadSpv && supportSpv && leadSpv.id !== supportSpv.id) {
+      const leadEntry = entryMap.get(entryKey(leadSpv.id, date));
+      const supEntry = entryMap.get(entryKey(supportSpv.id, date));
+      const leadCode = normalizeCode(leadEntry?.shiftCode);
+      const supCode = normalizeCode(supEntry?.shiftCode);
+      const leadBranch = normalizeCode(leadEntry?.branchCode || normalizedHome);
+      const supBranch = normalizeCode(supEntry?.branchCode || normalizedHome);
+
+      if (
+        isWorkingShift(leadCode) &&
+        isWorkingShift(supCode) &&
+        leadBranch === normalizedHome &&
+        supBranch === normalizedHome
+      ) {
+        const bothMorning = isMorningShift(leadCode) && isMorningShift(supCode);
+        const bothClosing =
+          (isClosingShift(leadCode) || leadCode === "MOD") &&
+          (isClosingShift(supCode) || supCode === "MOD");
+        const bothMiddle = leadCode === "M" && supCode === "M";
+
+        if (bothMorning || bothClosing || bothMiddle) {
+          const overlapLabel = bothMorning
+            ? "sama-sama shift Pagi (closing berisiko kosong SPV)"
+            : bothClosing
+              ? "sama-sama shift Closing (pagi berisiko kosong SPV)"
+              : "sama-sama shift Middle (M)";
+          warnings.push({
+            type: "SUPERVISOR_OVERLAP",
+            date,
+            message: `${getIndonesianDayName(date)}: ${leadSpv.name} & ${supportSpv.name} ${overlapLabel}.`,
           });
         }
       }
@@ -535,8 +593,13 @@ function isWorkingShift(code: string): boolean {
 }
 
 /**
- * 4-stage Hybrid Weekly Auto-Fill that strictly fills ONLY empty cells
- * without ever overwriting existing entries or daily tasks.
+ * Smart 5-stage Hybrid Weekly Auto-Fill that strictly fills ONLY empty cells
+ * without ever overwriting existing entries or daily tasks:
+ * 1. Rotate weekly OFF first (preventing >= 8d fatigue streaks & SPV dual-OFF)
+ * 2. Lock P -> OFF -> HP/S recovery pattern & anti-clopening
+ * 3. Schedule Lead SPV (PUTRI) -> Support SPV (AKBAR) coverage (never overlapping bands; sole SPV takes 'M')
+ * 4. Fill remaining cells balanced per sub-jobdesk & division (with >= 2 Guide coverage)
+ * 5. Rotate BAKING (CAFE) prioritizing morning/mid Kitchen/Barista crew with lowest monthly count
  */
 export function generateWeeklyAutoFill(
   params: GenerateWeeklyAutoFillParams
@@ -579,12 +642,31 @@ export function generateWeeklyAutoFill(
   const generatedEntryIndexByKey = new Map<string, number>();
   let assignedOffCount = 0;
 
+  function getEntry(employeeId: string, date: string): ScheduleEntryInput | undefined {
+    return workingMap.get(entryKey(employeeId, date));
+  }
+
   function getCellCode(employeeId: string, date: string): string {
-    return normalizeCode(workingMap.get(entryKey(employeeId, date))?.shiftCode);
+    return normalizeCode(getEntry(employeeId, date)?.shiftCode);
+  }
+
+  function getCellBranch(employeeId: string, date: string): string {
+    return normalizeCode(getEntry(employeeId, date)?.branchCode || normalizedHome);
   }
 
   function isCellAvailable(employeeId: string, date: string): boolean {
     return getCellCode(employeeId, date) === "";
+  }
+
+  function isWorkingAtHomeBranch(employeeId: string, date: string): boolean {
+    const code = getCellCode(employeeId, date);
+    return isWorkingShift(code) && getCellBranch(employeeId, date) === normalizedHome;
+  }
+
+  function isOffOrAway(employeeId: string, date: string): boolean {
+    const code = getCellCode(employeeId, date);
+    if (code === "OFF") return true;
+    return isWorkingShift(code) && getCellBranch(employeeId, date) !== normalizedHome;
   }
 
   function placeCell(
@@ -653,9 +735,10 @@ export function generateWeeklyAutoFill(
     return !isMorningShift(getNextDayCode(employeeId, dayIdx));
   }
 
-  // Previous week metrics per employee
+  // Previous week metrics & prior continuous streak per employee
   const prevClosingCount = new Map<string, number>();
   const prevOffDayIdx = new Map<string, number>();
+  const priorStreakByEmp = new Map<string, number>();
 
   for (const entry of previousWeekEntries) {
     const code = normalizeCode(entry.shiftCode);
@@ -671,6 +754,19 @@ export function generateWeeklyAutoFill(
     }
   }
 
+  for (const emp of regularSchedulable) {
+    let streak = 0;
+    for (let offset = 1; offset <= 14; offset += 1) {
+      const prevDate = addDaysISO(dates[0], -offset);
+      const code = normalizeCode(
+        prevWeekMap.get(entryKey(emp.id, prevDate))?.shiftCode
+      );
+      if (!isWorkingShift(code)) break;
+      streak += 1;
+    }
+    priorStreakByEmp.set(emp.id, streak);
+  }
+
   function countCurrentWeekShifts(employeeId: string) {
     let morning = 0;
     let closing = 0;
@@ -684,69 +780,36 @@ export function generateWeeklyAutoFill(
     return { morning, closing, guideCross };
   }
 
-  // Identify supervisor pair: PUTRI & AKBAR
+  // Identify Lead SPV (PUTRI) & Support SPV (AKBAR)
   const putri =
     activeEmployees.find((e) => normalizeCode(e.name) === "PUTRI") ??
-    activeEmployees.find(
-      (e) =>
-        normalizeCode(e.divisionName) === "CAFE" &&
-        normalizeCode(e.jobdesk) === "SUPERVISOR"
-    );
+    activeEmployees.find((e) => isLeadOrSupportSupervisor(e) === "LEAD");
   const akbar =
     activeEmployees.find((e) => normalizeCode(e.name) === "AKBAR") ??
-    activeEmployees.find(
-      (e) =>
-        normalizeCode(e.divisionName).includes("TEKNIKAL") &&
-        normalizeCode(e.jobdesk) === "SUPERVISOR"
-    );
+    activeEmployees.find((e) => isLeadOrSupportSupervisor(e) === "SUPPORT");
 
-  function pickOppositeSupervisorShift(
+  function pickOppositeBandForPartner(
     partnerCode: string,
     targetEmpId: string,
     dayIdx: number
-  ): string {
+  ): "P" | "M" | "S" {
     if (isMorningShift(partnerCode)) {
-      if (canPlaceClosing(targetEmpId, dayIdx)) {
-        return "S";
-      }
-      return "M";
+      return canPlaceClosing(targetEmpId, dayIdx) ? "S" : "M";
     }
     if (isClosingShift(partnerCode) || partnerCode === "MOD") {
-      if (canPlaceMorning(targetEmpId, dayIdx)) {
-        return "P";
-      }
-      return "M";
+      return canPlaceMorning(targetEmpId, dayIdx) ? "P" : "M";
     }
-    return canPlaceMorning(targetEmpId, dayIdx) ? "P" : "M";
+    if (partnerCode === "M") {
+      if (canPlaceMorning(targetEmpId, dayIdx)) return "P";
+      if (canPlaceClosing(targetEmpId, dayIdx)) return "S";
+      return "P";
+    }
+    return "M";
   }
 
   // --------------------------------------------------------------------------
-  // TAHAP 1: Supervisor Pair Rule (PUTRI <-> AKBAR opposite shifts)
-  // --------------------------------------------------------------------------
-  if (putri && akbar) {
-    for (let d = 0; d < dates.length; d++) {
-      const date = dates[d];
-      const pCode = getCellCode(putri.id, date);
-      const aCode = getCellCode(akbar.id, date);
-
-      if (isWorkingShift(pCode) && aCode === "") {
-        placeCell(
-          akbar.id,
-          date,
-          pickOppositeSupervisorShift(pCode, akbar.id, d)
-        );
-      } else if (isWorkingShift(aCode) && pCode === "") {
-        placeCell(
-          putri.id,
-          date,
-          pickOppositeSupervisorShift(aCode, putri.id, d)
-        );
-      }
-    }
-  }
-
-  // --------------------------------------------------------------------------
-  // TAHAP 2: Rotasi Jatah OFF Mingguan (Senin-Kamis)
+  // TAHAP 1: Rotasi Jatah OFF Mingguan (Senin-Kamis utama, fallback Jumat)
+  // Dijalankan sebelum pairing SPV agar Akbar tetap dapat OFF walau Putri penuh
   // --------------------------------------------------------------------------
   const divOffCounts = new Map<string, number[]>();
   const totalOffCounts = Array<number>(7).fill(0);
@@ -765,7 +828,19 @@ export function generateWeeklyAutoFill(
     }
   }
 
-  for (const emp of regularSchedulable) {
+  // Sort OFF assignment: PUTRI (Lead) -> AKBAR (Support) -> rest of regular crew
+  const offOrderEmployees = [...regularSchedulable].sort((a, b) => {
+    const roleRank = (emp: ScheduleEmployee) => {
+      if (putri && emp.id === putri.id) return 0;
+      if (akbar && emp.id === akbar.id) return 1;
+      return 2;
+    };
+    const rDiff = roleRank(a) - roleRank(b);
+    if (rDiff !== 0) return rDiff;
+    return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+  });
+
+  for (const emp of offOrderEmployees) {
     const alreadyHasOff = dates.some(
       (date) => getCellCode(emp.id, date) === "OFF"
     );
@@ -774,59 +849,80 @@ export function generateWeeklyAutoFill(
     const divKey = normalizeCode(emp.divisionName);
     const counts = divOffCounts.get(divKey)!;
     const lastOff = prevOffDayIdx.get(emp.id);
+    const priorStreak = priorStreakByEmp.get(emp.id) ?? 0;
 
-    let bestDayIdx: number | null = null;
-    let bestCost = Number.POSITIVE_INFINITY;
+    const pickOffCandidate = (candidateIndices: number[]): number | null => {
+      let bestIdx: number | null = null;
+      let bestCost = Number.POSITIVE_INFINITY;
 
-    // Candidate OFF days strictly Monday (0) through Thursday (3)
-    for (let d = 0; d <= 3; d++) {
-      const date = dates[d];
-      if (!isCellAvailable(emp.id, date)) continue;
+      for (const d of candidateIndices) {
+        const date = dates[d];
+        if (!isCellAvailable(emp.id, date)) continue;
 
-      let spvConflict = 0;
-      if (putri && akbar) {
-        if (emp.id === putri.id && getCellCode(akbar.id, date) === "OFF") {
-          spvConflict = 1;
-        } else if (
-          emp.id === akbar.id &&
-          getCellCode(putri.id, date) === "OFF"
-        ) {
-          spvConflict = 1;
+        let spvConflict = 0;
+        if (putri && akbar) {
+          if (emp.id === putri.id && isOffOrAway(akbar.id, date)) {
+            spvConflict = 1;
+          } else if (emp.id === akbar.id && isOffOrAway(putri.id, date)) {
+            spvConflict = 1;
+          }
+        }
+
+        // Prevent cross-week >= 8-day continuous streak when placing OFF
+        const resultingStreak = priorStreak + d;
+        const streakPenalty =
+          resultingStreak >= 8 ? 300 : resultingStreak === 7 ? 0.5 : 0;
+
+        // If Akbar has no prior OFF reference, gently prefer days where Putri isn't already holding a morning/closing shift manually
+        let spvManualTieBreaker = 0;
+        if (akbar && putri && emp.id === akbar.id) {
+          const putriManualCode = getCellCode(putri.id, date);
+          if (isMorningShift(putriManualCode) || isClosingShift(putriManualCode)) {
+            spvManualTieBreaker = 1.5;
+          }
+        }
+
+        let rotationBonus = 0;
+        if (lastOff !== undefined) {
+          if (d === (lastOff + 1) % 7) rotationBonus = 6;
+          else if (d === (lastOff + 2) % 7) rotationBonus = 4;
+          else if (d === (lastOff + 1) % 4) rotationBonus = 3;
+          else if (d === (lastOff + 2) % 4) rotationBonus = 2;
+          else if (d === lastOff) rotationBonus = -3;
+        }
+
+        const cost =
+          spvConflict * 500 +
+          streakPenalty +
+          counts[d] * 100 +
+          totalOffCounts[d] * 1 +
+          spvManualTieBreaker -
+          rotationBonus;
+
+        if (cost < bestCost) {
+          bestCost = cost;
+          bestIdx = d;
         }
       }
 
-      let rotationBonus = 0;
-      if (lastOff !== undefined) {
-        if (d === (lastOff + 1) % 7) rotationBonus = 3;
-        else if (d === (lastOff + 2) % 7) rotationBonus = 2;
-        else if (d === (lastOff + 1) % 4) rotationBonus = 1.5;
-        else if (d === (lastOff + 2) % 4) rotationBonus = 1;
-        else if (d === lastOff) rotationBonus = -1.5;
-      }
+      return bestIdx;
+    };
 
-      const cost =
-        counts[d] * 100 +
-        spvConflict * 50 +
-        totalOffCounts[d] * 10 -
-        rotationBonus;
+    // Primary Mon-Thu (0..3); fallback Friday (4) only if Mon-Thu already manually occupied
+    const chosenDayIdx =
+      pickOffCandidate([0, 1, 2, 3]) ?? pickOffCandidate([4]);
 
-      if (cost < bestCost) {
-        bestCost = cost;
-        bestDayIdx = d;
-      }
-    }
-
-    if (bestDayIdx !== null) {
-      if (placeCell(emp.id, dates[bestDayIdx], "OFF")) {
+    if (chosenDayIdx !== null) {
+      if (placeCell(emp.id, dates[chosenDayIdx], "OFF")) {
         assignedOffCount += 1;
-        counts[bestDayIdx] += 1;
-        totalOffCounts[bestDayIdx] += 1;
+        counts[chosenDayIdx] += 1;
+        totalOffCounts[chosenDayIdx] += 1;
       }
     }
   }
 
   // --------------------------------------------------------------------------
-  // TAHAP 3: Kunci Pola P -> OFF -> HP/S & Anti-Clopening
+  // TAHAP 2: Kunci Pola P -> OFF -> HP/S & Anti-Clopening
   // --------------------------------------------------------------------------
   for (const emp of activeEmployees) {
     if (emp.isBackup) continue;
@@ -858,7 +954,75 @@ export function generateWeeklyAutoFill(
   }
 
   // --------------------------------------------------------------------------
-  // TAHAP 4: Distribusi Shift Sisa & Rotasi BAKING
+  // TAHAP 3: Supervisor Coverage (PUTRI Lead -> AKBAR Support Gap Cover)
+  // - Solo SPV di TSM (pasangan OFF/Luar Cabang) -> ambil 'M' (Middle)
+  // - Berdua masuk di hari yang sama -> wajib berbeda band shift (P vs S/M)
+  // --------------------------------------------------------------------------
+  if (putri && akbar) {
+    for (let d = 0; d < dates.length; d++) {
+      const date = dates[d];
+      const putriAwayOrOff = isOffOrAway(putri.id, date);
+      const akbarAwayOrOff = isOffOrAway(akbar.id, date);
+      const pCode = getCellCode(putri.id, date);
+      const aCode = getCellCode(akbar.id, date);
+
+      if (putriAwayOrOff && !akbarAwayOrOff) {
+        if (aCode === "") {
+          placeCell(akbar.id, date, "M");
+        }
+        continue;
+      }
+
+      if (akbarAwayOrOff && !putriAwayOrOff) {
+        if (pCode === "") {
+          placeCell(putri.id, date, "M");
+        }
+        continue;
+      }
+
+      if (!putriAwayOrOff && !akbarAwayOrOff) {
+        if (isWorkingAtHomeBranch(putri.id, date) && aCode === "") {
+          placeCell(
+            akbar.id,
+            date,
+            pickOppositeBandForPartner(pCode, akbar.id, d)
+          );
+        } else if (isWorkingAtHomeBranch(akbar.id, date) && pCode === "") {
+          placeCell(
+            putri.id,
+            date,
+            pickOppositeBandForPartner(aCode, putri.id, d)
+          );
+        } else if (pCode === "" && aCode === "") {
+          const pStats = countCurrentWeekShifts(putri.id);
+          const aStats = countCurrentWeekShifts(akbar.id);
+          const pClosingLoad =
+            (prevClosingCount.get(putri.id) ?? 0) + pStats.closing - pStats.morning;
+          const aClosingLoad =
+            (prevClosingCount.get(akbar.id) ?? 0) + aStats.closing - aStats.morning;
+
+          const morningEmp = pClosingLoad >= aClosingLoad ? putri : akbar;
+          const closingEmp = morningEmp.id === putri.id ? akbar : putri;
+
+          const morningShift = canPlaceMorning(morningEmp.id, d) ? "P" : "M";
+          const closingShift = canPlaceClosing(closingEmp.id, d) ? "S" : "M";
+
+          placeCell(morningEmp.id, date, morningShift);
+          placeCell(closingEmp.id, date, closingShift);
+        }
+      }
+    }
+  } else if (putri || akbar) {
+    const soloSpv = (putri ?? akbar)!;
+    for (let d = 0; d < dates.length; d++) {
+      if (isCellAvailable(soloSpv.id, dates[d])) {
+        placeCell(soloSpv.id, dates[d], "M");
+      }
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // TAHAP 4: Distribusi Shift Sisa (Per Sub-Jobdesk & Divisi) + Min 2 GUIDE
   // --------------------------------------------------------------------------
 
   // 4A: Default shift employees (e.g. Security ANDI -> 'FULL')
@@ -874,50 +1038,12 @@ export function generateWeeklyAutoFill(
     }
   }
 
-  // 4B: Ensure PUTRI & AKBAR remain opposite shifts on remaining empty days
-  if (putri && akbar) {
-    for (let d = 0; d < dates.length; d++) {
-      const date = dates[d];
-      const pCode = getCellCode(putri.id, date);
-      const aCode = getCellCode(akbar.id, date);
-
-      if (isWorkingShift(pCode) && aCode === "") {
-        placeCell(
-          akbar.id,
-          date,
-          pickOppositeSupervisorShift(pCode, akbar.id, d)
-        );
-      } else if (isWorkingShift(aCode) && pCode === "") {
-        placeCell(
-          putri.id,
-          date,
-          pickOppositeSupervisorShift(aCode, putri.id, d)
-        );
-      } else if (pCode === "" && aCode === "") {
-        const pStats = countCurrentWeekShifts(putri.id);
-        const aStats = countCurrentWeekShifts(akbar.id);
-        const pClosingLoad =
-          (prevClosingCount.get(putri.id) ?? 0) + pStats.closing - pStats.morning;
-        const aClosingLoad =
-          (prevClosingCount.get(akbar.id) ?? 0) + aStats.closing - aStats.morning;
-
-        const morningEmp = pClosingLoad >= aClosingLoad ? putri : akbar;
-        const closingEmp = morningEmp.id === putri.id ? akbar : putri;
-
-        const morningShift = canPlaceMorning(morningEmp.id, d) ? "P" : "M";
-        const closingShift = canPlaceClosing(closingEmp.id, d) ? "S" : "M";
-
-        placeCell(morningEmp.id, date, morningShift);
-        placeCell(closingEmp.id, date, closingShift);
-      }
-    }
-  }
-
-  // Helper to pick best balanced shift ['P', 'M', 'S'] for a crew member
+  // Helper to pick best balanced shift ['P', 'M', 'S'] balancing sub-jobdesk & division
   function pickBalancedShift(
     employeeId: string,
     dayIdx: number,
-    divCounts: { P: number; M: number; S: number }
+    divCounts: { P: number; M: number; S: number },
+    jobCounts?: { P: number; M: number; S: number }
   ): "P" | "M" | "S" {
     const safeCandidates: ("P" | "M" | "S")[] = [];
     if (canPlaceMorning(employeeId, dayIdx)) safeCandidates.push("P");
@@ -933,7 +1059,8 @@ export function generateWeeklyAutoFill(
     let bestScore = Number.POSITIVE_INFINITY;
 
     for (const candidate of safeCandidates) {
-      let score = divCounts[candidate] * 10;
+      const jobWeight = jobCounts ? jobCounts[candidate] * 14 : 0;
+      let score = jobWeight + divCounts[candidate] * 4;
 
       // Prioritize P/M for employees who had more S previously
       if (candidate === "S" && closingPressure > 0) {
@@ -969,7 +1096,27 @@ export function generateWeeklyAutoFill(
     return counts;
   }
 
-  // 4C: Fill GUIDE division and ensure >= 2 active Guide staff daily
+  function getJobdeskDayShiftCounts(
+    divisionName: string,
+    jobdesk: string,
+    date: string
+  ) {
+    const counts = { P: 0, M: 0, S: 0 };
+    const normalizedDiv = normalizeCode(divisionName);
+    const normalizedJob = normalizeCode(jobdesk);
+    for (const emp of activeEmployees) {
+      if (normalizeCode(emp.divisionName) !== normalizedDiv) continue;
+      if (normalizeCode(emp.jobdesk) !== normalizedJob) continue;
+      const code = getCellCode(emp.id, date);
+      if (!isWorkingShift(code)) continue;
+      if (isMorningShift(code)) counts.P += 1;
+      else if (code === "M") counts.M += 1;
+      else if (isClosingShift(code) || code === "MOD") counts.S += 1;
+    }
+    return counts;
+  }
+
+  // 4B: Fill GUIDE division and ensure >= 2 active Guide staff daily
   const guideEmployees = regularSchedulable
     .filter((emp) => normalizeCode(emp.divisionName) === "GUIDE")
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
@@ -1048,7 +1195,7 @@ export function generateWeeklyAutoFill(
         }
       }
 
-      // If still < 2, promote an auto-filled 'P' (created in Tahap 3 of this run, never existingEntries) to 'P (Guide)'
+      // If still < 2, promote an auto-filled 'P' (created in Tahap 2 of this run) to 'P (Guide)'
       if (activeGuideCount < 2) {
         const promotableCashiers = cashierEmployees.filter((c) => {
           const key = entryKey(c.id, date);
@@ -1067,7 +1214,7 @@ export function generateWeeklyAutoFill(
     }
   }
 
-  // 4D: Fill all remaining empty cells across remaining divisions
+  // 4C: Fill all remaining empty cells balancing per sub-jobdesk & division
   const sortedDivisions = [...divisions].sort(
     (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
   );
@@ -1078,6 +1225,10 @@ export function generateWeeklyAutoFill(
     for (const division of sortedDivisions) {
       const divName = normalizeCode(division.name);
       const divCounts = getDivisionDayShiftCounts(division.name, date);
+      const jobCountsByKey = new Map<
+        string,
+        { P: number; M: number; S: number }
+      >();
 
       const emptyMembers = regularSchedulable
         .filter(
@@ -1086,6 +1237,11 @@ export function generateWeeklyAutoFill(
             isCellAvailable(emp.id, date)
         )
         .sort((a, b) => {
+          const jobCmp = normalizeCode(a.jobdesk).localeCompare(
+            normalizeCode(b.jobdesk)
+          );
+          if (jobCmp !== 0) return jobCmp;
+
           const aStats = countCurrentWeekShifts(a.id);
           const bStats = countCurrentWeekShifts(b.id);
           const aLoad =
@@ -1100,15 +1256,27 @@ export function generateWeeklyAutoFill(
         });
 
       for (const emp of emptyMembers) {
-        const chosen = pickBalancedShift(emp.id, d, divCounts);
+        const jobKey = normalizeCode(emp.jobdesk);
+        if (!jobCountsByKey.has(jobKey)) {
+          jobCountsByKey.set(
+            jobKey,
+            getJobdeskDayShiftCounts(division.name, emp.jobdesk, date)
+          );
+        }
+        const jobCounts = jobCountsByKey.get(jobKey)!;
+        const chosen = pickBalancedShift(emp.id, d, divCounts, jobCounts);
         if (placeCell(emp.id, date, chosen)) {
           divCounts[chosen] += 1;
+          jobCounts[chosen] += 1;
         }
       }
     }
   }
 
-  // 4E: Rotate BAKING PIC for Cafe across days missing a BAKING assignment
+  // --------------------------------------------------------------------------
+  // TAHAP 5: Smart Rotasi BAKING (CAFE)
+  // Prioritaskan Commies/Mixologist shift Pagi/Mid (hindari SPV & P Guide)
+  // --------------------------------------------------------------------------
   const allEntries = Array.from(workingMap.values());
   const existingBakingByDate = new Map<string, string>();
   for (const task of existingDailyTasks) {
@@ -1121,6 +1289,20 @@ export function generateWeeklyAutoFill(
   const weeklyBakingCounts: Record<string, number> = {};
   for (const empId of existingBakingByDate.values()) {
     weeklyBakingCounts[empId] = (weeklyBakingCounts[empId] ?? 0) + 1;
+  }
+
+  function getBakingRolePriority(emp: ScheduleEmployee, date: string): number {
+    const job = normalizeCode(emp.jobdesk);
+    const shift = getCellCode(emp.id, date);
+    if (job === "SUPERVISOR") return 3;
+    const isKitchenBar = job.includes("COMMIES") || job.includes("MIXOLOGIST");
+    if (isKitchenBar && (shift === "P" || shift === "M" || shift === "HP")) {
+      return 0;
+    }
+    if (isKitchenBar || (job === "CASHIER" && shift !== "P (GUIDE)" && !isClosingShift(shift))) {
+      return 1;
+    }
+    return 2;
   }
 
   const newDailyTasks: GeneratedBakingTask[] = [];
@@ -1138,6 +1320,10 @@ export function generateWeeklyAutoFill(
     if (availableCrew.length === 0) continue;
 
     const sortedCandidates = [...availableCrew].sort((a, b) => {
+      const aPriority = getBakingRolePriority(a, date);
+      const bPriority = getBakingRolePriority(b, date);
+      if (aPriority !== bPriority) return aPriority - bPriority;
+
       const aMonthly = bakingCountTracker[a.id] ?? 0;
       const bMonthly = bakingCountTracker[b.id] ?? 0;
       if (aMonthly !== bMonthly) return aMonthly - bMonthly;

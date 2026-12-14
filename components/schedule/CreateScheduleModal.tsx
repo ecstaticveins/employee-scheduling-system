@@ -7,23 +7,45 @@ import {
   addDaysISO,
   formatIndonesianDate,
   formatIndonesianDateRange,
+  getISODayOfWeek,
   getIndonesianDayName,
+  getTodayWIBISO,
   isMondayISO,
 } from "@/lib/date-utils";
 
-function getDefaultNextMondayISO(): string {
-  const now = new Date();
-  const localToday = new Date(
-    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-  );
-  const day = localToday.getUTCDay(); // 0 = Sun, 1 = Mon ...
-  const diffToMonday = day === 1 ? 0 : day === 0 ? 1 : 8 - day;
-  localToday.setUTCDate(localToday.getUTCDate() + diffToMonday);
+interface MondayOption {
+  value: string;
+  label: string;
+}
 
-  const y = localToday.getUTCFullYear();
-  const m = String(localToday.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(localToday.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+function getDefaultNextMondayISO(): string {
+  const todayWIB = getTodayWIBISO();
+  const day = getISODayOfWeek(todayWIB); // 1 = Mon ... 7 = Sun
+  const diffToMonday = day === 1 ? 0 : 8 - day;
+  return addDaysISO(todayWIB, diffToMonday);
+}
+
+function buildMondayOptions(): MondayOption[] {
+  const todayWIB = getTodayWIBISO();
+  const day = getISODayOfWeek(todayWIB);
+  const currentWeekMonday = addDaysISO(todayWIB, -(day - 1));
+  const options: MondayOption[] = [];
+
+  for (let weekOffset = -4; weekOffset <= 12; weekOffset++) {
+    const mondayISO = addDaysISO(currentWeekMonday, weekOffset * 7);
+    const tag =
+      weekOffset === 0
+        ? " (Minggu ini)"
+        : weekOffset === 1
+          ? " (Minggu depan)"
+          : "";
+    options.push({
+      value: mondayISO,
+      label: `Senin, ${formatIndonesianDate(mondayISO)}${tag}`,
+    });
+  }
+
+  return options;
 }
 
 export function CreateScheduleButton({
@@ -33,6 +55,9 @@ export function CreateScheduleButton({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [startDate, setStartDate] = useState<string>("");
+  const [mondayOptions, setMondayOptions] = useState<MondayOption[]>([]);
+  const [useManualCalendar, setUseManualCalendar] = useState(false);
+  const [autoSnapNotice, setAutoSnapNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -55,15 +80,62 @@ export function CreateScheduleButton({
     }
   })();
 
+  const displayedMondayOptions = (() => {
+    if (
+      !isDateValidMonday ||
+      mondayOptions.some((opt) => opt.value === startDate)
+    ) {
+      return mondayOptions;
+    }
+    return [
+      ...mondayOptions,
+      {
+        value: startDate,
+        label: `Senin, ${formatIndonesianDate(startDate)}`,
+      },
+    ].sort((a, b) => a.value.localeCompare(b.value));
+  })();
+
   function handleOpen() {
     setErrorMessage(null);
+    setAutoSnapNotice(null);
+    setUseManualCalendar(false);
+    setMondayOptions(buildMondayOptions());
     setStartDate(getDefaultNextMondayISO());
     setIsOpen(true);
   }
 
-  function handleDateChange(value: string) {
+  function handleSelectMonday(value: string) {
     setStartDate(value);
     setErrorMessage(null);
+    setAutoSnapNotice(null);
+  }
+
+  function handleDateChange(value: string) {
+    setErrorMessage(null);
+    if (!value) {
+      setStartDate("");
+      setAutoSnapNotice(null);
+      return;
+    }
+
+    try {
+      if (isMondayISO(value)) {
+        setStartDate(value);
+        setAutoSnapNotice(null);
+      } else {
+        const isoDay = getISODayOfWeek(value);
+        const snappedMonday = addDaysISO(value, -(isoDay - 1));
+        const pickedDayName = getIndonesianDayName(value);
+        setStartDate(snappedMonday);
+        setAutoSnapNotice(
+          `Tanggal ${formatIndonesianDate(value)} (${pickedDayName}) otomatis diarahkan ke hari Senin (${formatIndonesianDate(snappedMonday)}).`
+        );
+      }
+    } catch {
+      setStartDate(value);
+      setAutoSnapNotice(null);
+    }
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -148,23 +220,63 @@ export function CreateScheduleButton({
               )}
 
               <div className="space-y-1.5">
-                <label
-                  htmlFor="schedule-start-date"
-                  className="block text-[13px] font-medium text-ink"
-                >
-                  Tanggal Mulai (Wajib Hari Senin)
-                </label>
-                <input
-                  id="schedule-start-date"
-                  type="date"
-                  min="2024-01-01"
-                  step={7}
-                  required
-                  disabled={isPending}
-                  value={startDate}
-                  onChange={(e) => handleDateChange(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-border-subtle bg-card px-3 font-mono text-[13.5px] text-ink tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-sunken"
-                />
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="schedule-start-date"
+                    className="block text-[13px] font-medium text-ink"
+                  >
+                    Tanggal Mulai (Wajib Hari Senin)
+                  </label>
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => {
+                      setUseManualCalendar((prev) => !prev);
+                      setAutoSnapNotice(null);
+                    }}
+                    className="text-[11.5px] font-medium text-brand hover:text-brand-hover hover:underline disabled:opacity-50"
+                  >
+                    {useManualCalendar
+                      ? "Pilih dari daftar Senin"
+                      : "Pilih tanggal lain"}
+                  </button>
+                </div>
+
+                {useManualCalendar ? (
+                  <input
+                    id="schedule-start-date"
+                    type="date"
+                    min="2024-01-01"
+                    step={7}
+                    required
+                    disabled={isPending}
+                    value={startDate}
+                    onChange={(e) => handleDateChange(e.target.value)}
+                    className="h-10 w-full rounded-lg border border-border-subtle bg-card px-3 font-mono text-[13.5px] text-ink tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-sunken"
+                  />
+                ) : (
+                  <select
+                    id="schedule-start-date"
+                    required
+                    disabled={isPending}
+                    value={startDate}
+                    onChange={(e) => handleSelectMonday(e.target.value)}
+                    className="h-10 w-full rounded-lg border border-border-subtle bg-card pl-3 text-[13.5px] font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-sunken"
+                  >
+                    {displayedMondayOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {autoSnapNotice && (
+                  <p className="rounded-md border border-brand/20 bg-brand-soft px-2.5 py-1.5 text-[12px] font-medium leading-snug text-brand">
+                    {autoSnapNotice}
+                  </p>
+                )}
+
                 {nonMondayDayName && (
                   <p className="text-[12px] font-medium text-status-danger-text">
                     Tanggal yang dipilih jatuh pada hari{" "}

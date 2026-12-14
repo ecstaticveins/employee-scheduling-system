@@ -317,7 +317,69 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
             </thead>
 
             <tbody>
-              {groupedDivisions.map(({ division, members }) => (
+              {(() => {
+                const hasCafeDivision = groupedDivisions.some(
+                  ({ division }) => division.name.trim().toUpperCase() === "CAFE"
+                );
+
+                const bakingRow = (
+                  <tr
+                    style={{
+                      backgroundColor: "#FFFBEB",
+                      borderBottom: "1px solid #D0D4E4",
+                    }}
+                  >
+                    <th
+                      style={{
+                        padding: "7px 12px",
+                        textAlign: "left",
+                        borderRight: "1px solid #D0D4E4",
+                        fontSize: "11.5px",
+                        fontWeight: 700,
+                        color: "#92400E",
+                      }}
+                    >
+                      BAKING (CAFE)
+                    </th>
+                    {weekDates.map((date) => {
+                      const task = dailyTasks[taskMapKey(date, "BAKING")];
+                      const emp = task?.employee_id
+                        ? employeeById.get(task.employee_id)
+                        : undefined;
+                      return (
+                        <td
+                          key={date}
+                          style={{
+                            padding: "6px 4px",
+                            textAlign: "center",
+                            borderRight: "1px solid #E2E8F0",
+                            fontSize: "11.5px",
+                            fontWeight: 600,
+                            color: emp ? "#0F172A" : "#94A3B8",
+                          }}
+                        >
+                          {emp ? emp.name : "—"}
+                        </td>
+                      );
+                    })}
+                    <td
+                      style={{
+                        padding: "6px",
+                        textAlign: "center",
+                        fontFamily: "var(--font-jetbrains-mono), monospace",
+                        fontSize: "11px",
+                        color: "#92400E",
+                        fontWeight: 600,
+                      }}
+                    >
+                      PIC Harian
+                    </td>
+                  </tr>
+                );
+
+                return (
+                  <>
+                    {groupedDivisions.map(({ division, members }) => (
                 <Fragment key={division.id}>
                   <tr
                     style={{
@@ -450,62 +512,14 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                       </tr>
                     );
                   })}
+                  {division.name.trim().toUpperCase() === "CAFE" && bakingRow}
                 </Fragment>
               ))}
 
-              {/* Baris BAKING (CAFE) */}
-              <tr
-                style={{
-                  backgroundColor: "#FFFBEB",
-                  borderBottom: "1px solid #D0D4E4",
-                }}
-              >
-                <th
-                  style={{
-                    padding: "7px 12px",
-                    textAlign: "left",
-                    borderRight: "1px solid #D0D4E4",
-                    fontSize: "11.5px",
-                    fontWeight: 700,
-                    color: "#92400E",
-                  }}
-                >
-                  BAKING (CAFE)
-                </th>
-                {weekDates.map((date) => {
-                  const task = dailyTasks[taskMapKey(date, "BAKING")];
-                  const emp = task?.employee_id
-                    ? employeeById.get(task.employee_id)
-                    : undefined;
-                  return (
-                    <td
-                      key={date}
-                      style={{
-                        padding: "6px 4px",
-                        textAlign: "center",
-                        borderRight: "1px solid #E2E8F0",
-                        fontSize: "11.5px",
-                        fontWeight: 600,
-                        color: emp ? "#0F172A" : "#94A3B8",
-                      }}
-                    >
-                      {emp ? emp.name : "—"}
-                    </td>
-                  );
-                })}
-                <td
-                  style={{
-                    padding: "6px",
-                    textAlign: "center",
-                    fontFamily: "var(--font-jetbrains-mono), monospace",
-                    fontSize: "11px",
-                    color: "#92400E",
-                    fontWeight: 600,
-                  }}
-                >
-                  PIC Harian
-                </td>
-              </tr>
+                    {!hasCafeDivision && bakingRow}
+                  </>
+                );
+              })()}
             </tbody>
 
             {/* Rekap Harian */}

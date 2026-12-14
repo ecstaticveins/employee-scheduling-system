@@ -719,15 +719,15 @@ export function ScheduleMatrix({
 
       {/* Schedule Matrix Grid */}
       <div
-        className="overflow-x-auto rounded-xl border border-border-subtle bg-card"
+        className="max-h-[70vh] overflow-auto rounded-xl border border-border-subtle bg-card sm:max-h-[75vh]"
         style={{ boxShadow: "var(--shadow-card)" }}
       >
-        <table className="w-full min-w-[980px] border-collapse text-left">
+        <table className="w-full min-w-[980px] border-separate border-spacing-0 text-left">
           <thead>
-            <tr className="border-b border-border-subtle bg-sunken">
+            <tr className="bg-sunken">
               <th
                 scope="col"
-                className="sticky left-0 z-20 w-[138px] min-w-[138px] max-w-[148px] border-r border-border-subtle bg-sunken px-2.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-ink-secondary sm:w-[215px] sm:min-w-[215px] sm:max-w-none sm:px-3 sm:text-[11.5px]"
+                className="sticky top-0 left-0 z-30 w-[138px] min-w-[138px] max-w-[148px] border-b border-r border-border-subtle bg-sunken px-2.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-ink-secondary sm:w-[215px] sm:min-w-[215px] sm:max-w-none sm:px-3 sm:text-[11.5px]"
                 style={{ boxShadow: "var(--shadow-sticky)" }}
               >
                 Karyawan / Jobdesk
@@ -736,7 +736,7 @@ export function ScheduleMatrix({
                 <th
                   key={date}
                   scope="col"
-                  className="min-w-[104px] border-r border-border-subtle px-2 py-2 text-center"
+                  className="sticky top-0 z-20 min-w-[104px] border-b border-r border-border-subtle bg-sunken px-2 py-2 text-center"
                 >
                   <div className="text-[12px] font-bold text-ink">
                     {getIndonesianDayName(date)}
@@ -748,7 +748,7 @@ export function ScheduleMatrix({
               ))}
               <th
                 scope="col"
-                className="min-w-[98px] px-2.5 py-2 text-center text-[11.5px] font-bold uppercase tracking-wider text-ink-secondary"
+                className="sticky top-0 z-20 min-w-[98px] border-b border-border-subtle bg-sunken px-2.5 py-2 text-center text-[11.5px] font-bold uppercase tracking-wider text-ink-secondary"
               >
                 Rekap
               </th>
@@ -756,227 +756,253 @@ export function ScheduleMatrix({
           </thead>
 
           <tbody>
-            {groupedDivisions.map(({ division, members }) => (
-              <Fragment key={division.id}>
-                <tr className="border-b border-border-subtle bg-banner">
+            {(() => {
+              const hasCafeDivision = groupedDivisions.some(
+                ({ division }) => division.name.trim().toUpperCase() === "CAFE"
+              );
+
+              const bakingTaskRow = (
+                <tr>
                   <th
-                    scope="rowgroup"
-                    className="sticky left-0 z-10 border-r border-border-subtle bg-banner px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-ink"
+                    scope="row"
+                    className="sticky left-0 z-10 border-b border-r border-border-subtle bg-card px-3 py-2"
                     style={{ boxShadow: "var(--shadow-sticky)" }}
                   >
-                    {division.name}
+                    <div className="flex items-center gap-1.5 text-[12px] font-bold text-ink">
+                      <Coffee className="h-3.5 w-3.5 text-status-amber-text" />
+                      <span>BAKING (CAFE)</span>
+                    </div>
+                    <div className="text-[11px] font-normal text-ink-secondary">
+                      Kru Cafe aktif di {homeBranchCode}
+                    </div>
                   </th>
-                  <td
-                    colSpan={weekDates.length + 1}
-                    className="bg-banner px-3 py-1.5 text-[11px] font-medium text-ink-secondary"
-                  >
-                    {members.length} personel
+
+                  {weekDates.map((date) => {
+                    const task = dailyTasks[taskMapKey(date, "BAKING")];
+                    const selectedEmployeeId = task?.employee_id ?? "";
+                    const availableCrew = getAvailableBakingCrew({
+                      targetDate: date,
+                      employees: engineEmployees,
+                      entries: engineEntries,
+                      homeBranchCode,
+                    });
+
+                    const isSelectedUnavailable =
+                      Boolean(selectedEmployeeId) &&
+                      !availableCrew.some((c) => c.id === selectedEmployeeId);
+                    const unavailableEmp = isSelectedUnavailable
+                      ? employeeByIdMap.get(selectedEmployeeId)
+                      : undefined;
+
+                    return (
+                      <td
+                        key={date}
+                        className="border-b border-r border-border-subtle bg-status-amber-bg/45 px-1.5 py-1.5"
+                      >
+                        <select
+                          aria-label={`Petugas BAKING ${getIndonesianDayName(date)} ${date}`}
+                          value={selectedEmployeeId}
+                          disabled={isReadOnly}
+                          onChange={(e) =>
+                            setBakingEmployee(date, e.target.value || null)
+                          }
+                          className={`h-8 w-full rounded-md border pl-2 text-[11.5px] font-medium focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-75 ${
+                            isSelectedUnavailable
+                              ? "border-status-danger-border bg-status-danger-bg text-status-danger-text"
+                              : "border-border-subtle bg-card text-ink"
+                          }`}
+                        >
+                          <option value="">— Pilih —</option>
+                          {isSelectedUnavailable && (
+                            <option value={selectedEmployeeId}>
+                              {unavailableEmp?.name ?? "Kru"} (Tidak Masuk)
+                            </option>
+                          )}
+                          {availableCrew.map((crew) => (
+                            <option key={crew.id} value={crew.id}>
+                              {crew.name}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    );
+                  })}
+
+                  <td className="border-b border-border-subtle bg-status-amber-bg/45 px-2 py-1.5 text-center font-mono text-[11px] text-ink-muted">
+                    7 Hari
                   </td>
                 </tr>
+              );
 
-                {members.map((employee) => {
-                  const rowIdx = employeeRowIndexMap.get(employee.id) ?? 0;
-                  let masukCount = 0;
-                  let offCount = 0;
+              return (
+                <>
+                  {groupedDivisions.map(({ division, members }) => {
+                    const isCafeDivision =
+                      division.name.trim().toUpperCase() === "CAFE";
 
-                  for (const date of weekDates) {
-                    const cell = entries[entryMapKey(employee.id, date)];
-                    const code = cell?.shift_code.trim().toUpperCase() ?? "";
-                    if (!code || code === "X") continue;
-                    if (code === "OFF") {
-                      offCount += 1;
-                    } else {
-                      masukCount += 1;
-                    }
-                  }
-
-                  return (
-                    <tr
-                      key={employee.id}
-                      className="border-b border-border-subtle transition-colors hover:bg-canvas/60"
-                    >
-                      <th
-                        scope="row"
-                        className="sticky left-0 z-10 border-r border-border-subtle bg-card px-3 py-1.5 font-normal"
-                        style={{ boxShadow: "var(--shadow-sticky)" }}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[13px] font-semibold text-ink">
-                            {employee.name}
-                          </span>
-                          {employee.is_backup && (
-                            <span className="shrink-0 rounded bg-shift-x-bg px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-muted border border-border-subtle">
-                              BACKUP
-                            </span>
-                          )}
-                        </div>
-                        <div className="truncate text-[11px] text-ink-secondary">
-                          {employee.jobdesk}
-                        </div>
-                      </th>
-
-                      {weekDates.map((date, colIdx) => {
-                        const cell = entries[entryMapKey(employee.id, date)];
-                        const isFocused =
-                          focusedCoord?.rowIdx === rowIdx &&
-                          focusedCoord?.colIdx === colIdx;
-                        const isPickerTarget =
-                          pickerState?.employee.id === employee.id &&
-                          pickerState?.shiftDate === date;
-
-                        return (
-                          <td
-                            key={date}
-                            className="h-[42px] border-r border-border-subtle p-0 md:h-[38px]"
+                    return (
+                      <Fragment key={division.id}>
+                        <tr className="bg-banner">
+                          <th
+                            scope="rowgroup"
+                            className="sticky left-0 z-10 border-b border-r border-border-subtle bg-banner px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-ink"
+                            style={{ boxShadow: "var(--shadow-sticky)" }}
                           >
-                            <button
-                              ref={(el) => registerCellRef(rowIdx, colIdx, el)}
-                              type="button"
-                              onFocus={() =>
-                                setFocusedCoord({ rowIdx, colIdx })
-                              }
-                              onClick={(e) =>
-                                openPickerForCell(
-                                  employee,
-                                  date,
-                                  rowIdx,
-                                  colIdx,
-                                  e.currentTarget
-                                )
-                              }
-                              onKeyDown={(e) =>
-                                handleCellKeyDown(
-                                  e,
-                                  employee,
-                                  date,
-                                  rowIdx,
-                                  colIdx
-                                )
-                              }
-                              aria-label={`${employee.name} ${getIndonesianDayName(date)} ${date}: ${cell?.shift_code || "Kosong"}`}
-                              className={`flex h-full w-full items-center justify-center px-1.5 transition-colors focus:outline-none ${
-                                isFocused || isPickerTarget
-                                  ? "ring-2 ring-inset ring-brand bg-brand-soft/40"
-                                  : "hover:bg-sunken/70"
-                              }`}
-                            >
-                              {cell?.shift_code ? (
-                                <ShiftBadge
-                                  shiftCode={cell.shift_code}
-                                  branchCode={cell.branch_code}
-                                  homeBranchCode={homeBranchCode}
-                                  isAutoFilled={cell.is_auto_filled}
-                                />
-                              ) : (
-                                <span className="font-mono text-[11px] text-ink-muted/60">
-                                  —
-                                </span>
-                              )}
-                            </button>
+                            {division.name}
+                          </th>
+                          <td
+                            colSpan={weekDates.length + 1}
+                            className="border-b border-border-subtle bg-banner px-3 py-1.5 text-[11px] font-medium text-ink-secondary"
+                          >
+                            {members.length} personel
                           </td>
-                        );
-                      })}
+                        </tr>
 
-                      <td className="px-2 py-1.5 text-center font-mono text-[11.5px] tabular-nums">
-                        <span className="font-semibold text-ink">
-                          {masukCount}M
-                        </span>
-                        <span className="mx-1 text-ink-muted">·</span>
-                        <span
-                          className={
-                            offCount > 0
-                              ? "font-semibold text-status-danger-text"
-                              : "text-ink-muted"
+                        {members.map((employee) => {
+                          const rowIdx =
+                            employeeRowIndexMap.get(employee.id) ?? 0;
+                          let masukCount = 0;
+                          let offCount = 0;
+
+                          for (const date of weekDates) {
+                            const cell =
+                              entries[entryMapKey(employee.id, date)];
+                            const code =
+                              cell?.shift_code.trim().toUpperCase() ?? "";
+                            if (!code || code === "X") continue;
+                            if (code === "OFF") {
+                              offCount += 1;
+                            } else {
+                              masukCount += 1;
+                            }
                           }
-                        >
-                          {offCount} OFF
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </Fragment>
-            ))}
 
-            {/* Daily Task Row: BAKING (CAFE) */}
-            <tr className="border-b border-border-subtle bg-status-amber-bg/45">
-              <th
-                scope="row"
-                className="sticky left-0 z-10 border-r border-border-subtle bg-card px-3 py-2"
-                style={{ boxShadow: "var(--shadow-sticky)" }}
-              >
-                <div className="flex items-center gap-1.5 text-[12px] font-bold text-ink">
-                  <Coffee className="h-3.5 w-3.5 text-status-amber-text" />
-                  <span>BAKING (CAFE)</span>
-                </div>
-                <div className="text-[11px] font-normal text-ink-secondary">
-                  Kru Cafe aktif di {homeBranchCode}
-                </div>
-              </th>
+                          return (
+                            <tr
+                              key={employee.id}
+                              className="transition-colors hover:bg-canvas/60"
+                            >
+                              <th
+                                scope="row"
+                                className="sticky left-0 z-10 border-b border-r border-border-subtle bg-card px-3 py-1.5 font-normal"
+                                style={{ boxShadow: "var(--shadow-sticky)" }}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="truncate text-[13px] font-semibold text-ink">
+                                    {employee.name}
+                                  </span>
+                                  {employee.is_backup && (
+                                    <span className="shrink-0 rounded bg-shift-x-bg px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-muted border border-border-subtle">
+                                      BACKUP
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="truncate text-[11px] text-ink-secondary">
+                                  {employee.jobdesk}
+                                </div>
+                              </th>
 
-              {weekDates.map((date) => {
-                const task = dailyTasks[taskMapKey(date, "BAKING")];
-                const selectedEmployeeId = task?.employee_id ?? "";
-                const availableCrew = getAvailableBakingCrew({
-                  targetDate: date,
-                  employees: engineEmployees,
-                  entries: engineEntries,
-                  homeBranchCode,
-                });
+                              {weekDates.map((date, colIdx) => {
+                                const cell =
+                                  entries[entryMapKey(employee.id, date)];
+                                const isFocused =
+                                  focusedCoord?.rowIdx === rowIdx &&
+                                  focusedCoord?.colIdx === colIdx;
+                                const isPickerTarget =
+                                  pickerState?.employee.id === employee.id &&
+                                  pickerState?.shiftDate === date;
 
-                const isSelectedUnavailable =
-                  Boolean(selectedEmployeeId) &&
-                  !availableCrew.some((c) => c.id === selectedEmployeeId);
-                const unavailableEmp = isSelectedUnavailable
-                  ? employeeByIdMap.get(selectedEmployeeId)
-                  : undefined;
+                                return (
+                                  <td
+                                    key={date}
+                                    className="h-[42px] border-b border-r border-border-subtle p-0 md:h-[38px]"
+                                  >
+                                    <button
+                                      ref={(el) =>
+                                        registerCellRef(rowIdx, colIdx, el)
+                                      }
+                                      type="button"
+                                      onFocus={() =>
+                                        setFocusedCoord({ rowIdx, colIdx })
+                                      }
+                                      onClick={(e) =>
+                                        openPickerForCell(
+                                          employee,
+                                          date,
+                                          rowIdx,
+                                          colIdx,
+                                          e.currentTarget
+                                        )
+                                      }
+                                      onKeyDown={(e) =>
+                                        handleCellKeyDown(
+                                          e,
+                                          employee,
+                                          date,
+                                          rowIdx,
+                                          colIdx
+                                        )
+                                      }
+                                      aria-label={`${employee.name} ${getIndonesianDayName(date)} ${date}: ${cell?.shift_code || "Kosong"}`}
+                                      className={`flex h-full w-full items-center justify-center px-1.5 transition-colors focus:outline-none ${
+                                        isFocused || isPickerTarget
+                                          ? "ring-2 ring-inset ring-brand bg-brand-soft/40"
+                                          : "hover:bg-sunken/70"
+                                      }`}
+                                    >
+                                      {cell?.shift_code ? (
+                                        <ShiftBadge
+                                          shiftCode={cell.shift_code}
+                                          branchCode={cell.branch_code}
+                                          homeBranchCode={homeBranchCode}
+                                          isAutoFilled={cell.is_auto_filled}
+                                        />
+                                      ) : (
+                                        <span className="font-mono text-[11px] text-ink-muted/60">
+                                          —
+                                        </span>
+                                      )}
+                                    </button>
+                                  </td>
+                                );
+                              })}
 
-                return (
-                  <td
-                    key={date}
-                    className="border-r border-border-subtle px-1.5 py-1.5"
-                  >
-                    <select
-                      aria-label={`Petugas BAKING ${getIndonesianDayName(date)} ${date}`}
-                      value={selectedEmployeeId}
-                      disabled={isReadOnly}
-                      onChange={(e) =>
-                        setBakingEmployee(date, e.target.value || null)
-                      }
-                      className={`h-8 w-full rounded-md border pl-2 text-[11.5px] font-medium focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-75 ${
-                        isSelectedUnavailable
-                          ? "border-status-danger-border bg-status-danger-bg text-status-danger-text"
-                          : "border-border-subtle bg-card text-ink"
-                      }`}
-                    >
-                      <option value="">— Pilih —</option>
-                      {isSelectedUnavailable && (
-                        <option value={selectedEmployeeId}>
-                          {unavailableEmp?.name ?? "Kru"} (Tidak Masuk)
-                        </option>
-                      )}
-                      {availableCrew.map((crew) => (
-                        <option key={crew.id} value={crew.id}>
-                          {crew.name}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                );
-              })}
+                              <td className="border-b border-border-subtle px-2 py-1.5 text-center font-mono text-[11.5px] tabular-nums">
+                                <span className="font-semibold text-ink">
+                                  {masukCount}M
+                                </span>
+                                <span className="mx-1 text-ink-muted">·</span>
+                                <span
+                                  className={
+                                    offCount > 0
+                                      ? "font-semibold text-status-danger-text"
+                                      : "text-ink-muted"
+                                  }
+                                >
+                                  {offCount} OFF
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
 
-              <td className="px-2 py-1.5 text-center font-mono text-[11px] text-ink-muted">
-                7 Hari
-              </td>
-            </tr>
+                        {isCafeDivision && bakingTaskRow}
+                      </Fragment>
+                    );
+                  })}
+
+                  {!hasCafeDivision && bakingTaskRow}
+                </>
+              );
+            })()}
           </tbody>
 
           {/* Real-time Headcount Summary Footer */}
           <tfoot>
-            <tr className="border-b border-border-subtle bg-sunken">
+            <tr className="bg-sunken">
               <th
                 scope="row"
-                className="sticky left-0 z-10 border-r border-border-subtle bg-sunken px-3 py-2 text-[12px] font-bold text-ink"
+                className="sticky left-0 z-10 border-b border-r border-border-subtle bg-sunken px-3 py-2 text-[12px] font-bold text-ink"
                 style={{ boxShadow: "var(--shadow-sticky)" }}
               >
                 TOTAL MASUK
@@ -984,20 +1010,20 @@ export function ScheduleMatrix({
               {dailyHeadcounts.map((day) => (
                 <td
                   key={day.date}
-                  className="border-r border-border-subtle px-2 py-2 text-center font-mono text-[13px] font-bold text-ink tabular-nums"
+                  className="border-b border-r border-border-subtle bg-sunken px-2 py-2 text-center font-mono text-[13px] font-bold text-ink tabular-nums"
                 >
                   {day.totalMasuk}
                 </td>
               ))}
-              <td className="px-2 py-2 text-center font-mono text-[11.5px] font-semibold text-ink-secondary tabular-nums">
+              <td className="border-b border-border-subtle bg-sunken px-2 py-2 text-center font-mono text-[11.5px] font-semibold text-ink-secondary tabular-nums">
                 {dailyHeadcounts.reduce((acc, d) => acc + d.totalMasuk, 0)}
               </td>
             </tr>
 
-            <tr className="border-b border-border-subtle bg-sunken">
+            <tr className="bg-sunken">
               <th
                 scope="row"
-                className="sticky left-0 z-10 border-r border-border-subtle bg-sunken px-3 py-2 text-[12px] font-bold text-status-danger-text"
+                className="sticky left-0 z-10 border-b border-r border-border-subtle bg-sunken px-3 py-2 text-[12px] font-bold text-status-danger-text"
                 style={{ boxShadow: "var(--shadow-sticky)" }}
               >
                 TOTAL OFF
@@ -1005,20 +1031,20 @@ export function ScheduleMatrix({
               {dailyHeadcounts.map((day) => (
                 <td
                   key={day.date}
-                  className="border-r border-border-subtle px-2 py-2 text-center font-mono text-[13px] font-bold text-status-danger-text tabular-nums"
+                  className="border-b border-r border-border-subtle bg-sunken px-2 py-2 text-center font-mono text-[13px] font-bold text-status-danger-text tabular-nums"
                 >
                   {day.totalOff}
                 </td>
               ))}
-              <td className="px-2 py-2 text-center font-mono text-[11.5px] font-semibold text-status-danger-text tabular-nums">
+              <td className="border-b border-border-subtle bg-sunken px-2 py-2 text-center font-mono text-[11.5px] font-semibold text-status-danger-text tabular-nums">
                 {dailyHeadcounts.reduce((acc, d) => acc + d.totalOff, 0)}
               </td>
             </tr>
 
-            <tr className="border-b border-border-subtle bg-sunken/70">
+            <tr className="bg-sunken/70">
               <th
                 scope="row"
-                className="sticky left-0 z-10 border-r border-border-subtle bg-sunken px-3 py-1.5 text-[11.5px] font-semibold text-ink-secondary"
+                className="sticky left-0 z-10 border-b border-r border-border-subtle bg-sunken px-3 py-1.5 text-[11.5px] font-semibold text-ink-secondary"
                 style={{ boxShadow: "var(--shadow-sticky)" }}
               >
                 FISIK {homeBranchCode}
@@ -1026,12 +1052,12 @@ export function ScheduleMatrix({
               {dailyHeadcounts.map((day) => (
                 <td
                   key={day.date}
-                  className="border-r border-border-subtle px-2 py-1.5 text-center font-mono text-[12px] font-semibold text-status-success-text tabular-nums"
+                  className="border-b border-r border-border-subtle bg-sunken/70 px-2 py-1.5 text-center font-mono text-[12px] font-semibold text-status-success-text tabular-nums"
                 >
                   {day.physicalHomeCount}
                 </td>
               ))}
-              <td className="px-2 py-1.5 text-center font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
+              <td className="border-b border-border-subtle bg-sunken/70 px-2 py-1.5 text-center font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
                 {dailyHeadcounts.reduce(
                   (acc, d) => acc + d.physicalHomeCount,
                   0
@@ -1050,14 +1076,14 @@ export function ScheduleMatrix({
               {dailyHeadcounts.map((day) => (
                 <td
                   key={day.date}
-                  className={`border-r border-border-subtle px-2 py-1.5 text-center font-mono text-[12px] font-semibold tabular-nums ${
+                  className={`border-r border-border-subtle bg-sunken/70 px-2 py-1.5 text-center font-mono text-[12px] font-semibold tabular-nums ${
                     day.bkoCount > 0 ? "text-shift-bko-text" : "text-ink-muted"
                   }`}
                 >
                   {day.bkoCount}
                 </td>
               ))}
-              <td className="px-2 py-1.5 text-center font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
+              <td className="bg-sunken/70 px-2 py-1.5 text-center font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
                 {dailyHeadcounts.reduce((acc, d) => acc + d.bkoCount, 0)}
               </td>
             </tr>

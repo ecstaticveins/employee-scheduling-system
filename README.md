@@ -19,7 +19,7 @@ Aplikasi web internal untuk penyusunan jadwal shift mingguan (Senin–Minggu), o
 - **Dashboard Analitik Bulanan (`/analytics`):**
   - Ringkasan KPI bulanan, distribusi shift per kru (`Masuk`, `Est. Jam`, `OFF`, `Pagi`, `Mid/HP`, `Closing (S)`, `Luar Cabang`), skor & status **Fairness** divisi, indeks keadilan libur akhir pekan (*Weekend Fairness*), deteksi kelelahan (*Clopening* & *streak* kerja `>= 6` hari beruntun lintas bulan), serta grafik batang rotasi `BAKING` Cafe.
 - **Master Data (`/settings`):**
-  - Pengelolaan data kru per divisi (tambah, edit, urutan, atur/acak PIN 4-digit, status aktif/nonaktif tanpa menghapus riwayat `shift_entries` lama) dan manajemen kode cabang luar (`TSM` terkunci sebagai *Home Branch*).
+  - Pengelolaan data kru per divisi (tambah, edit dengan pilihan jobdesk terstruktur dari database, urutan, atur/acak PIN 4-digit, status aktif/nonaktif tanpa menghapus riwayat `shift_entries` lama), pengelolaan **Master Jobdesk** (hirarki `RM` hingga `Daily Worker` & outsourcing, peran `Lead/Support SPV`, `Cover Guide`, prioritas `BAKING`), dan manajemen kode cabang luar (`TSM` terkunci sebagai *Home Branch*).
 - **Portal Pengajuan Kru (`/request`):**
   - Halaman publik *mobile-first* tanpa login bagi kru untuk mengajukan `Request OFF` atau `Tukar Shift` serta memantau status persetujuan (`PENDING`, `APPROVED`, `REJECTED`). Pengajuan `PENDING` tampil langsung di panel persetujuan pada halaman `/schedule/[id]`.
 
@@ -62,9 +62,11 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxxxxxxxxxxxxxxxxxxxxxx
 
 Buka **Supabase Dashboard → SQL Editor**, lalu jalankan skrip berikut secara berurutan:
 
-1. [supabase/schema.sql](supabase/schema.sql) — membuat 7 tabel utama, constraint, index, trigger `updated_at`, dan Row Level Security (RLS) dasar untuk role `authenticated`.
-2. [supabase/seed.sql](supabase/seed.sql) — mengisi data master awal cabang (`TSM`, `RYL`, `NGL`), 4 divisi, serta 17 karyawan reguler + 3 slot `(BACKUP)` TSM Rungkut.
-3. [supabase/migrations/20261212_crew_request_rls.sql](supabase/migrations/20261212_crew_request_rls.sql) — mengizinkan akses terbatas role `anon` untuk halaman `/request` (membaca daftar kru aktif non-backup, mengirim `shift_requests` berstatus `PENDING`, serta memantau status pengajuan) tanpa membuka akses ke `schedules` maupun `shift_entries`.
+1. [supabase/schema.sql](supabase/schema.sql) — membuat struktur tabel inti (`branches`, `divisions`, `jobdesks`, `employees`, `schedules`, `shift_entries`, `daily_tasks`, `shift_requests`), constraint, index, trigger `updated_at`, dan Row Level Security (RLS) dasar untuk role `authenticated`.
+2. [supabase/seed.sql](supabase/seed.sql) — mengisi data master awal cabang (`TSM`, `RYL`, `NGL`), 4 divisi, 16 posisi standar Cinema XXI di `jobdesks`, serta 17 karyawan reguler + 3 slot `(BACKUP)` TSM Rungkut.
+3. [supabase/migrations/20261212_crew_request_rls.sql](supabase/migrations/20261212_crew_request_rls.sql) — mengizinkan akses terbatas role `anon` untuk halaman `/request` (membaca daftar kru aktif non-backup dan status pengajuan) tanpa membuka akses ke `schedules` maupun `shift_entries`.
+4. [supabase/migrations/20261212_crew_pin_security.sql](supabase/migrations/20261212_crew_pin_security.sql) — menambahkan kolom `pin_code` pada `employees` (terproteksi dari query `anon`) serta fungsi RPC `SECURITY DEFINER` `get_crew_swappable_dates` dan `submit_verified_shift_request` untuk validasi PIN 4-digit dan batas tanggal WIB (`>= H+1`).
+5. [supabase/migrations/20261214_jobdesks_master.sql](supabase/migrations/20261214_jobdesks_master.sql) — membuat/menyelaraskan master tabel `public.jobdesks`, memblokir akses `anon` ke `jobdesks`, menambah FK `employees.jobdesk_id` + trigger sinkronisasi nama otomatis, serta memigrasikan data kru lama (`PUTRI` → `Lead Supervisor`, `AKBAR` → `Supervisor`, `Backup Cafe` → `Cashier`, dll.).
 
 ### 5. Menjalankan Server Development
 

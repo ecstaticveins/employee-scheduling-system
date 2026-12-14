@@ -65,6 +65,7 @@ async function ScheduleDetailContent({
 
   const [
     divisionsRes,
+    jobdesksRes,
     employeesRes,
     branchesRes,
     entriesRes,
@@ -78,9 +79,16 @@ async function ScheduleDetailContent({
       .select("id, name, sort_order, created_at")
       .order("sort_order", { ascending: true }),
     supabase
+      .from("jobdesks")
+      .select(
+        "id, code, name, hierarchy_rank, employment_type, supervisor_role, default_division_name, can_cover_guide, baking_priority, default_shift_hint, is_outlet_schedulable, is_active, created_at, updated_at"
+      )
+      .order("hierarchy_rank", { ascending: true })
+      .order("name", { ascending: true }),
+    supabase
       .from("employees")
       .select(
-        "id, division_id, name, jobdesk, is_backup, default_shift, is_active, sort_order, created_at"
+        "id, division_id, jobdesk_id, name, jobdesk, is_backup, default_shift, is_active, sort_order, created_at"
       )
       .eq("is_active", true)
       .order("sort_order", { ascending: true }),
@@ -169,6 +177,7 @@ async function ScheduleDetailContent({
       <ScheduleMatrix
         schedule={schedule}
         divisions={divisionsRes.data ?? []}
+        jobdesks={jobdesksRes.data ?? []}
         employees={employeesRes.data ?? []}
         branches={branchesRes.data ?? []}
         initialEntries={entriesRes.data ?? []}

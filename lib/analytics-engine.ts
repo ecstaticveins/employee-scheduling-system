@@ -59,6 +59,7 @@ export interface EmployeeMonthlyAnalytics {
   divisionName: string;
   sortOrder: number;
   isFixedFullRole: boolean;
+  isDailyWorker: boolean;
   totalMasuk: number;
   totalOff: number;
   pagiCount: number; // P + P (Guide)
@@ -429,6 +430,9 @@ export function computeMonthlyAnalytics(params: {
     const isFixedFullRole =
       normalizeCode(employee.defaultShift) === "FULL" ||
       (totalMasuk > 0 && fullCount === totalMasuk);
+    const isDailyWorker =
+      normalizeCode(employee.employmentType) === "DAILY_WORKER" ||
+      normalizeCode(employee.jobdesk) === "DAILY WORKER";
 
     return {
       employeeId: employee.id,
@@ -437,6 +441,7 @@ export function computeMonthlyAnalytics(params: {
       divisionName: employee.divisionName,
       sortOrder: employee.sortOrder ?? 0,
       isFixedFullRole,
+      isDailyWorker,
       totalMasuk,
       totalOff,
       pagiCount,
@@ -504,7 +509,9 @@ export function computeMonthlyAnalytics(params: {
 
   const groupedPoolStats = new Map<string, typeof interimWithWeekend>();
   for (const stat of interimWithWeekend) {
-    if (stat.totalMasuk === 0 || stat.isFixedFullRole) continue;
+    if (stat.totalMasuk === 0 || stat.isFixedFullRole || stat.isDailyWorker) {
+      continue;
+    }
     const divKey = normalizeCode(stat.divisionName);
     const list = groupedPoolStats.get(divKey) ?? [];
     list.push(stat);
@@ -537,7 +544,7 @@ export function computeMonthlyAnalytics(params: {
         };
       }
 
-      if (stat.isFixedFullRole) {
+      if (stat.isFixedFullRole || stat.isDailyWorker) {
         return {
           ...stat,
           divisionAvgHours: stat.estimatedHours,

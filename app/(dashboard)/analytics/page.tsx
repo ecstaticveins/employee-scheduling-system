@@ -49,6 +49,7 @@ async function AnalyticsContent({
 
   const [
     divisionsRes,
+    jobdesksRes,
     employeesRes,
     homeBranchRes,
     entriesRes,
@@ -59,9 +60,14 @@ async function AnalyticsContent({
       .select("id, name, sort_order")
       .order("sort_order", { ascending: true }),
     supabase
+      .from("jobdesks")
+      .select(
+        "id, name, employment_type, supervisor_role, can_cover_guide, baking_priority"
+      ),
+    supabase
       .from("employees")
       .select(
-        "id, division_id, name, jobdesk, is_backup, default_shift, is_active, sort_order"
+        "id, division_id, jobdesk_id, name, jobdesk, is_backup, default_shift, is_active, sort_order"
       )
       .eq("is_active", true)
       .order("sort_order", { ascending: true }),
@@ -99,17 +105,41 @@ async function AnalyticsContent({
 
   const divisions = divisionsRes.data ?? [];
   const divisionMap = new Map(divisions.map((d) => [d.id, d.name]));
+  const jobdesks = jobdesksRes.data ?? [];
+  const jobdeskById = new Map(jobdesks.map((j) => [j.id, j]));
+  const jobdeskByName = new Map(
+    jobdesks.map((j) => [j.name.trim().toUpperCase(), j])
+  );
 
-  const employees: ScheduleEmployee[] = (employeesRes.data ?? []).map((emp) => ({
-    id: emp.id,
-    name: emp.name,
-    jobdesk: emp.jobdesk,
-    divisionName: divisionMap.get(emp.division_id) ?? "",
-    isBackup: emp.is_backup,
-    isActive: emp.is_active,
-    defaultShift: emp.default_shift,
-    sortOrder: emp.sort_order,
-  }));
+  const employees: ScheduleEmployee[] = (employeesRes.data ?? []).map((emp) => {
+    const matchedJob =
+      (emp.jobdesk_id ? jobdeskById.get(emp.jobdesk_id) : undefined) ??
+      jobdeskByName.get(emp.jobdesk.trim().toUpperCase());
+
+    return {
+      id: emp.id,
+      name: emp.name,
+      jobdesk: matchedJob?.name ?? emp.jobdesk,
+      jobdeskId: emp.jobdesk_id,
+      divisionName: divisionMap.get(emp.division_id) ?? "",
+      isBackup: emp.is_backup,
+      isActive: emp.is_active,
+      defaultShift: emp.default_shift,
+      sortOrder: emp.sort_order,
+      ...(matchedJob
+        ? {
+            supervisorRole:
+              matchedJob.supervisor_role === "LEAD" ||
+              matchedJob.supervisor_role === "SUPPORT"
+                ? matchedJob.supervisor_role
+                : null,
+            employmentType: matchedJob.employment_type,
+            canCoverGuide: matchedJob.can_cover_guide,
+            bakingPriority: matchedJob.baking_priority,
+          }
+        : {}),
+    };
+  });
 
   const entries: ScheduleEntryInput[] = (entriesRes.data ?? []).map((row) => ({
     employeeId: row.employee_id,

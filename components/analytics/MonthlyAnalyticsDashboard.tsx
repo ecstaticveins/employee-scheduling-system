@@ -594,13 +594,15 @@ export function MonthlyAnalyticsDashboard({
                         <div className="text-[10.5px] text-ink-muted">
                           {emp.isFixedFullRole
                             ? "FULL 12j"
-                            : `HP: ${emp.shortShiftCount}x${
-                                emp.hoursDiffFromDivisionAvg !== 0
-                                  ? ` (${emp.hoursDiffFromDivisionAvg > 0 ? "+" : ""}${formatHoursID(
-                                      emp.hoursDiffFromDivisionAvg
-                                    )}j)`
-                                  : ""
-                              }`}
+                            : emp.isDailyWorker
+                              ? `Daily Worker · HP: ${emp.shortShiftCount}x`
+                              : `HP: ${emp.shortShiftCount}x${
+                                  emp.hoursDiffFromDivisionAvg !== 0
+                                    ? ` (${emp.hoursDiffFromDivisionAvg > 0 ? "+" : ""}${formatHoursID(
+                                        emp.hoursDiffFromDivisionAvg
+                                      )}j)`
+                                    : ""
+                                }`}
                         </div>
                       )}
                     </td>

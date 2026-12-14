@@ -662,3 +662,246 @@ describe("generateWeeklyAutoFill", () => {
     );
   });
 });
+
+describe("DB-driven jobdesk metadata in schedule engine (zero-hardcode)", () => {
+  it("resolves LEAD/SUPPORT supervisor overlap and auto-fill pairing from supervisorRole regardless of employee name", () => {
+    const divisions = [
+      { id: "div-cafe", name: "CAFE", sortOrder: 1 },
+      { id: "div-tek", name: "TEKNIKAL & SECURITY", sortOrder: 2 },
+    ];
+    const employees: ScheduleEmployee[] = [
+      {
+        id: "emp-budi",
+        name: "BUDI",
+        jobdesk: "Assistant Manager",
+        divisionName: "CAFE",
+        isBackup: false,
+        defaultShift: null,
+        isActive: true,
+        sortOrder: 1,
+        supervisorRole: "LEAD",
+        employmentType: "SUPERVISORY",
+        canCoverGuide: false,
+        bakingPriority: null,
+      },
+      {
+        id: "emp-sari",
+        name: "SARI",
+        jobdesk: "Supervisor",
+        divisionName: "TEKNIKAL & SECURITY",
+        isBackup: false,
+        defaultShift: null,
+        isActive: true,
+        sortOrder: 1,
+        supervisorRole: "SUPPORT",
+        employmentType: "SUPERVISORY",
+        canCoverGuide: false,
+        bakingPriority: null,
+      },
+    ];
+
+    // Manual morning overlap on non-PUTRI/non-AKBAR supervisor names must trigger SUPERVISOR_OVERLAP
+    const overlapWarnings = validateScheduleWarnings({
+      dates: ["2026-12-07", "2026-12-08"],
+      employees,
+      entries: [
+        {
+          employeeId: "emp-budi",
+          shiftDate: "2026-12-07",
+          shiftCode: "P",
+          branchCode: "TSM",
+        },
+        {
+          employeeId: "emp-sari",
+          shiftDate: "2026-12-07",
+          shiftCode: "P",
+          branchCode: "TSM",
+        },
+      ],
+      homeBranchCode: "TSM",
+    });
+    assert.ok(
+      overlapWarnings.some(
+        (w) => w.type === "SUPERVISOR_OVERLAP" && w.date === "2026-12-07"
+      )
+    );
+
+    // Hybrid Auto-Fill pairs BUDI (LEAD) & SARI (SUPPORT) without morning overlap and covers BUDI's OFF
+    const autoResult = generateWeeklyAutoFill({
+      schedule: { startDate: "2026-12-07", endDate: "2026-12-13" },
+      divisions,
+      employees,
+      existingEntries: [
+        {
+          employeeId: "emp-budi",
+          shiftDate: "2026-12-07",
+          shiftCode: "P",
+          branchCode: "TSM",
+        },
+        {
+          employeeId: "emp-budi",
+          shiftDate: "2026-12-08",
+          shiftCode: "OFF",
+          branchCode: "TSM",
+        },
+      ],
+      previousWeekEntries: [],
+      existingDailyTasks: [],
+      monthlyBakingCounts: {},
+      homeBranchCode: "TSM",
+    });
+
+    const sariDay1 = autoResult.allEntries.find(
+      (e) => e.employeeId === "emp-sari" && e.shiftDate === "2026-12-07"
+    );
+    const sariDay2 = autoResult.allEntries.find(
+      (e) => e.employeeId === "emp-sari" && e.shiftDate === "2026-12-08"
+    );
+    assert.ok(
+      sariDay1 &&
+        ["M", "S", "MOD"].includes(sariDay1.shiftCode.toUpperCase()) &&
+        sariDay1.shiftCode.toUpperCase() !== "P"
+    );
+    assert.ok(sariDay2 && ["M", "P", "MOD"].includes(sariDay2.shiftCode.toUpperCase()));
+
+    const generatedWarnings = validateScheduleWarnings({
+      dates: [
+        "2026-12-07",
+        "2026-12-08",
+        "2026-12-09",
+        "2026-12-10",
+        "2026-12-11",
+        "2026-12-12",
+        "2026-12-13",
+      ],
+      employees,
+      entries: autoResult.allEntries,
+      homeBranchCode: "TSM",
+    });
+    assert.equal(
+      generatedWarnings.some((w) => w.type === "SUPERVISOR_OVERLAP"),
+      false
+    );
+  });
+
+  it("uses canCoverGuide and bakingPriority metadata instead of hardcoded jobdesk strings", () => {
+    const divisions = [
+      { id: "div-cafe", name: "CAFE", sortOrder: 1 },
+      { id: "div-guide", name: "GUIDE", sortOrder: 2 },
+    ];
+    const employees: ScheduleEmployee[] = [
+      {
+        id: "emp-eko",
+        name: "EKO",
+        jobdesk: "Spec Beverage",
+        divisionName: "CAFE",
+        isBackup: false,
+        defaultShift: null,
+        isActive: true,
+        sortOrder: 1,
+        supervisorRole: null,
+        employmentType: "CREW",
+        canCoverGuide: false,
+        bakingPriority: 1,
+      },
+      {
+        id: "emp-dina",
+        name: "DINA",
+        jobdesk: "Front Counter",
+        divisionName: "CAFE",
+        isBackup: false,
+        defaultShift: null,
+        isActive: true,
+        sortOrder: 2,
+        supervisorRole: null,
+        employmentType: "CREW",
+        canCoverGuide: true,
+        bakingPriority: 2,
+      },
+      {
+        id: "emp-tina",
+        name: "TINA",
+        jobdesk: "Ticketing",
+        divisionName: "GUIDE",
+        isBackup: false,
+        defaultShift: null,
+        isActive: true,
+        sortOrder: 1,
+        supervisorRole: null,
+        employmentType: "CREW",
+        canCoverGuide: true,
+        bakingPriority: null,
+      },
+      {
+        id: "emp-rani",
+        name: "RANI",
+        jobdesk: "Ticketing",
+        divisionName: "GUIDE",
+        isBackup: false,
+        defaultShift: null,
+        isActive: true,
+        sortOrder: 2,
+        supervisorRole: null,
+        employmentType: "CREW",
+        canCoverGuide: true,
+        bakingPriority: null,
+      },
+    ];
+
+    const autoResult = generateWeeklyAutoFill({
+      schedule: { startDate: "2026-12-07", endDate: "2026-12-13" },
+      divisions,
+      employees,
+      existingEntries: [
+        // Only TINA works on 2026-12-09 (RANI OFF) -> Guide needs 1 cover
+        {
+          employeeId: "emp-tina",
+          shiftDate: "2026-12-09",
+          shiftCode: "S",
+          branchCode: "TSM",
+        },
+        {
+          employeeId: "emp-rani",
+          shiftDate: "2026-12-09",
+          shiftCode: "OFF",
+          branchCode: "TSM",
+        },
+        // Put both EKO & DINA on P on 2026-12-10 so bakingPriority decides who bakes
+        {
+          employeeId: "emp-eko",
+          shiftDate: "2026-12-10",
+          shiftCode: "P",
+          branchCode: "TSM",
+        },
+        {
+          employeeId: "emp-dina",
+          shiftDate: "2026-12-10",
+          shiftCode: "P",
+          branchCode: "TSM",
+        },
+      ],
+      previousWeekEntries: [],
+      existingDailyTasks: [],
+      monthlyBakingCounts: {
+        "emp-eko": 2,
+        "emp-dina": 0,
+      },
+      homeBranchCode: "TSM",
+    });
+
+    const dinaWed = autoResult.allEntries.find(
+      (e) => e.employeeId === "emp-dina" && e.shiftDate === "2026-12-09"
+    );
+    const ekoWed = autoResult.allEntries.find(
+      (e) => e.employeeId === "emp-eko" && e.shiftDate === "2026-12-09"
+    );
+    assert.equal(dinaWed?.shiftCode, "P (Guide)");
+    assert.notEqual(ekoWed?.shiftCode, "P (Guide)");
+
+    // Even with higher monthly count (2 vs 0), EKO (bakingPriority: 1) takes BAKING on 2026-12-10 over DINA (priority: 2)
+    const thuBaking = autoResult.newDailyTasks.find(
+      (t) => t.taskDate === "2026-12-10" && t.taskName === "BAKING"
+    );
+    assert.equal(thuBaking?.employeeId, "emp-eko");
+  });
+});

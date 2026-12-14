@@ -12,6 +12,7 @@ import type { Tables } from "@/types/database.types";
 
 export type ScheduleRow = Tables<"schedules">;
 export type DivisionRow = Tables<"divisions">;
+export type JobdeskRow = Tables<"jobdesks">;
 export type EmployeeRow = Omit<Tables<"employees">, "pin_code">;
 export type BranchRow = Tables<"branches">;
 export type ShiftEntryRow = Tables<"shift_entries">;
@@ -57,6 +58,7 @@ export interface AutoFillPrompt {
 export interface InitializeSchedulePayload {
   schedule: ScheduleRow;
   divisions: DivisionRow[];
+  jobdesks?: JobdeskRow[];
   employees: EmployeeRow[];
   branches: BranchRow[];
   entries: ShiftEntryRow[];
@@ -70,6 +72,7 @@ export interface InitializeSchedulePayload {
 interface ScheduleStoreState {
   schedule: ScheduleRow | null;
   divisions: DivisionRow[];
+  jobdesks: JobdeskRow[];
   employees: EmployeeRow[];
   branches: BranchRow[];
   homeBranchCode: string;
@@ -149,19 +152,44 @@ function clearScheduledSave() {
 
 function toEngineEmployees(
   employees: EmployeeRow[],
-  divisions: DivisionRow[]
+  divisions: DivisionRow[],
+  jobdesks: JobdeskRow[] = []
 ): ScheduleEmployee[] {
   const divisionMap = new Map(divisions.map((div) => [div.id, div.name]));
-  return employees.map((emp) => ({
-    id: emp.id,
-    name: emp.name,
-    jobdesk: emp.jobdesk,
-    divisionName: divisionMap.get(emp.division_id) ?? "",
-    isBackup: emp.is_backup,
-    isActive: emp.is_active,
-    defaultShift: emp.default_shift,
-    sortOrder: emp.sort_order,
-  }));
+  const jobdeskById = new Map(jobdesks.map((j) => [j.id, j]));
+  const jobdeskByName = new Map(
+    jobdesks.map((j) => [j.name.trim().toUpperCase(), j])
+  );
+
+  return employees.map((emp) => {
+    const matchedJob =
+      (emp.jobdesk_id ? jobdeskById.get(emp.jobdesk_id) : undefined) ??
+      jobdeskByName.get(emp.jobdesk.trim().toUpperCase());
+
+    return {
+      id: emp.id,
+      name: emp.name,
+      jobdesk: matchedJob?.name ?? emp.jobdesk,
+      jobdeskId: emp.jobdesk_id,
+      divisionName: divisionMap.get(emp.division_id) ?? "",
+      isBackup: emp.is_backup,
+      isActive: emp.is_active,
+      defaultShift: emp.default_shift,
+      sortOrder: emp.sort_order,
+      ...(matchedJob
+        ? {
+            supervisorRole:
+              matchedJob.supervisor_role === "LEAD" ||
+              matchedJob.supervisor_role === "SUPPORT"
+                ? matchedJob.supervisor_role
+                : null,
+            employmentType: matchedJob.employment_type,
+            canCoverGuide: matchedJob.can_cover_guide,
+            bakingPriority: matchedJob.baking_priority,
+          }
+        : {}),
+    };
+  });
 }
 
 function toEngineEntries(
@@ -418,6 +446,7 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
   return {
     schedule: null,
     divisions: [],
+    jobdesks: [],
     employees: [],
     branches: [],
     homeBranchCode: "TSM",
@@ -507,6 +536,7 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
       set({
         schedule: payload.schedule,
         divisions: payload.divisions,
+        jobdesks: payload.jobdesks ?? [],
         employees: payload.employees,
         branches: payload.branches,
         homeBranchCode: homeBranch,
@@ -805,7 +835,11 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
           name: div.name,
           sortOrder: div.sort_order,
         })),
-        employees: toEngineEmployees(state.employees, state.divisions),
+        employees: toEngineEmployees(
+          state.employees,
+          state.divisions,
+          state.jobdesks
+        ),
         existingEntries: toEngineEntries(state.entries),
         previousWeekEntries: state.previousWeekEntries.map((entry) => ({
           employeeId: entry.employee_id,

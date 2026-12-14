@@ -38,6 +38,7 @@ import {
   type DailyTaskRow,
   type DivisionRow,
   type EmployeeRow,
+  type JobdeskRow,
   type ScheduleRow,
   type ShiftEntryRow,
 } from "@/store/useScheduleStore";
@@ -70,6 +71,7 @@ function formatShortDate(dateStr: string): string {
 interface ScheduleMatrixProps {
   schedule: ScheduleRow;
   divisions: DivisionRow[];
+  jobdesks?: JobdeskRow[];
   employees: EmployeeRow[];
   branches: BranchRow[];
   initialEntries: ShiftEntryRow[];
@@ -83,6 +85,7 @@ interface ScheduleMatrixProps {
 export function ScheduleMatrix({
   schedule,
   divisions,
+  jobdesks = [],
   employees,
   branches,
   initialEntries,
@@ -94,6 +97,7 @@ export function ScheduleMatrix({
 }: ScheduleMatrixProps) {
   const storeSchedule = useScheduleStore((s) => s.schedule);
   const storeDivisions = useScheduleStore((s) => s.divisions);
+  const storeJobdesks = useScheduleStore((s) => s.jobdesks);
   const storeEmployees = useScheduleStore((s) => s.employees);
   const storeBranches = useScheduleStore((s) => s.branches);
   const homeBranchCode = useScheduleStore((s) => s.homeBranchCode);
@@ -135,6 +139,7 @@ export function ScheduleMatrix({
     initialize({
       schedule,
       divisions,
+      jobdesks,
       employees,
       branches,
       entries: initialEntries,
@@ -149,6 +154,7 @@ export function ScheduleMatrix({
     initialize,
     schedule,
     divisions,
+    jobdesks,
     employees,
     branches,
     initialEntries,
@@ -161,6 +167,7 @@ export function ScheduleMatrix({
 
   const activeDivisions =
     storeDivisions.length > 0 ? storeDivisions : divisions;
+  const activeJobdesks = storeJobdesks.length > 0 ? storeJobdesks : jobdesks;
   const activeEmployees = useMemo(
     () =>
       (storeEmployees.length > 0 ? storeEmployees : employees).filter(
@@ -214,8 +221,8 @@ export function ScheduleMatrix({
   );
 
   const engineEmployees = useMemo(
-    () => toEngineEmployees(activeEmployees, activeDivisions),
-    [activeEmployees, activeDivisions]
+    () => toEngineEmployees(activeEmployees, activeDivisions, activeJobdesks),
+    [activeEmployees, activeDivisions, activeJobdesks]
   );
 
   const engineEntries = useMemo(() => toEngineEntries(entries), [entries]);

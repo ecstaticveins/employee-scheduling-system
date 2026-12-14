@@ -43,11 +43,51 @@ CREATE TABLE IF NOT EXISTS public.divisions (
 );
 
 -- ----------------------------------------------------------------------------
+-- 3b. Master Jobdesks (Normalized XXI Hierarchy & Operational Role Metadata)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.jobdesks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code VARCHAR(50) NOT NULL UNIQUE,
+  name VARCHAR(60) NOT NULL UNIQUE,
+  hierarchy_rank INT NOT NULL DEFAULT 80,
+  employment_type VARCHAR(20) NOT NULL DEFAULT 'CREW'
+    CHECK (
+      employment_type IN (
+        'MANAGEMENT',
+        'SUPERVISORY',
+        'COORDINATOR',
+        'CREW',
+        'DAILY_WORKER',
+        'OUTSOURCING'
+      )
+    ),
+  supervisor_role VARCHAR(20) DEFAULT NULL
+    CHECK (supervisor_role IS NULL OR supervisor_role IN ('LEAD', 'SUPPORT')),
+  default_division_name VARCHAR(50) DEFAULT NULL,
+  can_cover_guide BOOLEAN NOT NULL DEFAULT FALSE,
+  baking_priority INT DEFAULT NULL,
+  default_shift_hint VARCHAR(20) DEFAULT NULL,
+  is_outlet_schedulable BOOLEAN NOT NULL DEFAULT TRUE,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_jobdesks_rank_name
+  ON public.jobdesks (hierarchy_rank, name);
+
+CREATE TRIGGER set_jobdesks_updated_at
+  BEFORE UPDATE ON public.jobdesks
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_updated_at();
+
+-- ----------------------------------------------------------------------------
 -- 4. Master Employees & Backup Slots
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.employees (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   division_id UUID NOT NULL REFERENCES public.divisions(id) ON DELETE CASCADE,
+  jobdesk_id UUID REFERENCES public.jobdesks(id) ON DELETE SET NULL,
   name VARCHAR(100) NOT NULL,
   jobdesk VARCHAR(50) NOT NULL,
   is_backup BOOLEAN NOT NULL DEFAULT FALSE,
@@ -59,6 +99,9 @@ CREATE TABLE IF NOT EXISTS public.employees (
 
 CREATE INDEX IF NOT EXISTS idx_employees_division_sort
   ON public.employees (division_id, sort_order);
+
+CREATE INDEX IF NOT EXISTS idx_employees_jobdesk_id
+  ON public.employees (jobdesk_id);
 
 -- ----------------------------------------------------------------------------
 -- 5. Weekly Schedules (Header)
@@ -160,6 +203,7 @@ CREATE TRIGGER set_shift_requests_updated_at
 -- ----------------------------------------------------------------------------
 ALTER TABLE public.branches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.divisions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.jobdesks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.employees ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.schedules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.shift_entries ENABLE ROW LEVEL SECURITY;
@@ -172,6 +216,9 @@ CREATE POLICY "Authenticated full access on branches"
 
 CREATE POLICY "Authenticated full access on divisions"
   ON public.divisions FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+CREATE POLICY "Authenticated full access on jobdesks"
+  ON public.jobdesks FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 CREATE POLICY "Authenticated full access on employees"
   ON public.employees FOR ALL TO authenticated USING (true) WITH CHECK (true);

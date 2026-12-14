@@ -113,6 +113,7 @@ export type Database = {
           is_active: boolean
           is_backup: boolean
           jobdesk: string
+          jobdesk_id: string | null
           name: string
           pin_code: string
           sort_order: number
@@ -126,6 +127,7 @@ export type Database = {
           is_active?: boolean
           is_backup?: boolean
           jobdesk: string
+          jobdesk_id?: string | null
           name: string
           pin_code?: string
           sort_order: number
@@ -138,6 +140,7 @@ export type Database = {
           is_active?: boolean
           is_backup?: boolean
           jobdesk?: string
+          jobdesk_id?: string | null
           name?: string
           pin_code?: string
           sort_order?: number
@@ -150,7 +153,66 @@ export type Database = {
             referencedRelation: "divisions"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "employees_jobdesk_id_fkey"
+            columns: ["jobdesk_id"]
+            isOneToOne: false
+            referencedRelation: "jobdesks"
+            referencedColumns: ["id"]
+          },
         ]
+      }
+      jobdesks: {
+        Row: {
+          baking_priority: number | null
+          can_cover_guide: boolean
+          code: string
+          created_at: string
+          default_division_name: string | null
+          default_shift_hint: string | null
+          employment_type: string
+          hierarchy_rank: number
+          id: string
+          is_active: boolean
+          is_outlet_schedulable: boolean
+          name: string
+          supervisor_role: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          baking_priority?: number | null
+          can_cover_guide?: boolean
+          code: string
+          created_at?: string
+          default_division_name?: string | null
+          default_shift_hint?: string | null
+          employment_type?: string
+          hierarchy_rank?: number
+          id?: string
+          is_active?: boolean
+          is_outlet_schedulable?: boolean
+          name: string
+          supervisor_role?: string | null
+          updated_at?: string
+        }
+        Update: {
+          baking_priority?: number | null
+          can_cover_guide?: boolean
+          code?: string
+          created_at?: string
+          default_division_name?: string | null
+          default_shift_hint?: string | null
+          employment_type?: string
+          hierarchy_rank?: number
+          id?: string
+          is_active?: boolean
+          is_outlet_schedulable?: boolean
+          name?: string
+          supervisor_role?: string | null
+          updated_at?: string
+        }
+        Relationships: []
       }
       schedules: {
         Row: {

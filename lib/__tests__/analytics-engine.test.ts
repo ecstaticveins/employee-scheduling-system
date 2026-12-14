@@ -298,3 +298,87 @@ describe("computeMonthlyAnalytics", () => {
     assert.equal(report.summary.totalFatigueAlerts, 2); // 1 clopening + 1 >=8d streak
   });
 });
+
+describe("Daily Worker exclusion from Fairness averages & penalties", () => {
+  it("marks DAILY_WORKER employees as SEIMBANG (score 100) and excludes them from permanent crew division averages", () => {
+    const employees: ScheduleEmployee[] = [
+      {
+        id: "emp-caca",
+        name: "CACA",
+        jobdesk: "Cashier",
+        divisionName: "CAFE",
+        isBackup: false,
+        defaultShift: null,
+        isActive: true,
+        sortOrder: 1,
+        employmentType: "CREW",
+      },
+      {
+        id: "emp-dimas",
+        name: "DIMAS",
+        jobdesk: "Commies",
+        divisionName: "CAFE",
+        isBackup: false,
+        defaultShift: null,
+        isActive: true,
+        sortOrder: 2,
+        employmentType: "CREW",
+      },
+      {
+        id: "emp-dw",
+        name: "DONI",
+        jobdesk: "Daily Worker",
+        divisionName: "CAFE",
+        isBackup: false,
+        defaultShift: null,
+        isActive: true,
+        sortOrder: 3,
+        employmentType: "DAILY_WORKER",
+      },
+    ];
+
+    const entries: ScheduleEntryInput[] = [
+      // CACA: 4 regular shifts (P, P, M, S) => 32j, 0 HP
+      { employeeId: "emp-caca", shiftDate: "2026-12-01", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-02", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-03", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-04", shiftCode: "S", branchCode: "TSM" },
+      // DIMAS: identical 4 regular shifts => 32j, 0 HP
+      { employeeId: "emp-dimas", shiftDate: "2026-12-01", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-dimas", shiftDate: "2026-12-02", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-dimas", shiftDate: "2026-12-03", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-dimas", shiftDate: "2026-12-04", shiftCode: "S", branchCode: "TSM" },
+      // DONI (Daily Worker): 1 short shift HP on weekend peak => 5.5j, 100% HP ratio
+      { employeeId: "emp-dw", shiftDate: "2026-12-05", shiftCode: "HP", branchCode: "TSM" },
+    ];
+
+    const report = computeMonthlyAnalytics({
+      month: "2026-12",
+      employees,
+      entries,
+      dailyTasks: [],
+      homeBranchCode: "TSM",
+    });
+
+    const doni = report.employees.find((e) => e.employeeId === "emp-dw")!;
+    const caca = report.employees.find((e) => e.employeeId === "emp-caca")!;
+    const dimas = report.employees.find((e) => e.employeeId === "emp-dimas")!;
+
+    assert.equal(doni.isDailyWorker, true);
+    assert.equal(doni.estimatedHours, 5.5);
+    assert.equal(doni.fairnessScore, 100);
+    assert.equal(doni.workloadFairnessStatus, "SEIMBANG");
+    assert.equal(doni.hoursDiffFromDivisionAvg, 0);
+
+    assert.equal(caca.isDailyWorker, false);
+    assert.equal(caca.divisionAvgHours, 32);
+    assert.equal(caca.hoursDiffFromDivisionAvg, 0);
+    assert.equal(caca.fairnessScore, 100);
+    assert.equal(caca.workloadFairnessStatus, "SEIMBANG");
+
+    assert.equal(dimas.isDailyWorker, false);
+    assert.equal(dimas.divisionAvgHours, 32);
+    assert.equal(dimas.fairnessScore, 100);
+    assert.equal(dimas.workloadFairnessStatus, "SEIMBANG");
+  });
+});

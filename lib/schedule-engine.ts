@@ -5,15 +5,31 @@ import {
   getWeekDatesISO,
 } from "./date-utils";
 
+export type SupervisorRole = "LEAD" | "SUPPORT" | null;
+
+export type EmploymentType =
+  | "MANAGEMENT"
+  | "SUPERVISORY"
+  | "COORDINATOR"
+  | "CREW"
+  | "DAILY_WORKER"
+  | "OUTSOURCING";
+
 export interface ScheduleEmployee {
   id: string;
   name: string;
   jobdesk: string;
+  jobdeskId?: string | null;
   divisionName: string;
   isBackup: boolean;
   isActive: boolean;
   defaultShift: string | null;
   sortOrder?: number;
+  // Structured attributes populated from master `public.jobdesks`:
+  supervisorRole?: SupervisorRole;
+  employmentType?: EmploymentType | string | null;
+  canCoverGuide?: boolean;
+  bakingPriority?: number | null;
 }
 
 export interface ScheduleEntryInput {
@@ -283,16 +299,53 @@ export function getAvailableBakingCrew(params: {
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 }
 
-function isLeadOrSupportSupervisor(employee: ScheduleEmployee): "LEAD" | "SUPPORT" | null {
-  const name = normalizeCode(employee.name);
-  const div = normalizeCode(employee.divisionName);
+function resolveSupervisorRole(employee: ScheduleEmployee): SupervisorRole {
+  if (employee.supervisorRole !== undefined) {
+    return employee.supervisorRole;
+  }
+
+  // Legacy fallback only when callers omit master jobdesk metadata (e.g. unit tests)
   const job = normalizeCode(employee.jobdesk);
-  if (name === "PUTRI" || (div === "CAFE" && job === "SUPERVISOR")) {
+  const div = normalizeCode(employee.divisionName);
+  const name = normalizeCode(employee.name);
+
+  if (
+    job === "LEAD SUPERVISOR" ||
+    job === "ASSISTANT MANAGER" ||
+    job === "MANAGER"
+  ) {
     return "LEAD";
   }
-  if (name === "AKBAR" || (div.includes("TEKNIKAL") && job === "SUPERVISOR")) {
+  if (job === "SUPPORT SUPERVISOR") {
     return "SUPPORT";
   }
+  if (job === "SUPERVISOR") {
+    return div === "CAFE" || name === "PUTRI" ? "LEAD" : "SUPPORT";
+  }
+  return null;
+}
+
+function isGuideCoverEligible(employee: ScheduleEmployee): boolean {
+  if (employee.canCoverGuide !== undefined) {
+    return (
+      Boolean(employee.canCoverGuide) &&
+      normalizeCode(employee.divisionName) === "CAFE"
+    );
+  }
+  const job = normalizeCode(employee.jobdesk);
+  return (
+    normalizeCode(employee.divisionName) === "CAFE" &&
+    (job === "CASHIER" || job === "KEPALA KASIR")
+  );
+}
+
+function resolveBakingPriority(employee: ScheduleEmployee): number | null {
+  if (employee.bakingPriority !== undefined) {
+    return employee.bakingPriority;
+  }
+  const job = normalizeCode(employee.jobdesk);
+  if (job.includes("COMMIES") || job.includes("MIXOLOGIST")) return 1;
+  if (job === "CASHIER" || job === "KEPALA KASIR") return 2;
   return null;
 }
 
@@ -334,12 +387,15 @@ export function validateScheduleWarnings(params: {
   ]);
   const warnings: ScheduleWarning[] = [];
 
-  const leadSpv =
-    activeEmployees.find((e) => normalizeCode(e.name) === "PUTRI") ??
-    activeEmployees.find((e) => isLeadOrSupportSupervisor(e) === "LEAD");
-  const supportSpv =
-    activeEmployees.find((e) => normalizeCode(e.name) === "AKBAR") ??
-    activeEmployees.find((e) => isLeadOrSupportSupervisor(e) === "SUPPORT");
+  const leadSpv = activeEmployees.find(
+    (e) => !e.isBackup && resolveSupervisorRole(e) === "LEAD"
+  );
+  const supportSpv = activeEmployees.find(
+    (e) =>
+      !e.isBackup &&
+      e.id !== leadSpv?.id &&
+      resolveSupervisorRole(e) === "SUPPORT"
+  );
 
   for (let i = 0; i < dates.length; i++) {
     const date = dates[i];
@@ -355,7 +411,7 @@ export function validateScheduleWarnings(params: {
       if (code && code !== "OFF" && code !== "X" && entryBranch === normalizedHome) {
         const isGuideDivision = normalizeCode(employee.divisionName) === "GUIDE";
         const isCrossGuideCashier =
-          normalizeCode(employee.jobdesk) === "CASHIER" && code === "P (GUIDE)";
+          isGuideCoverEligible(employee) && code === "P (GUIDE)";
 
         if (isGuideDivision || isCrossGuideCashier) {
           guideStaffCount += 1;
@@ -780,13 +836,16 @@ export function generateWeeklyAutoFill(
     return { morning, closing, guideCross };
   }
 
-  // Identify Lead SPV (PUTRI) & Support SPV (AKBAR)
-  const putri =
-    activeEmployees.find((e) => normalizeCode(e.name) === "PUTRI") ??
-    activeEmployees.find((e) => isLeadOrSupportSupervisor(e) === "LEAD");
-  const akbar =
-    activeEmployees.find((e) => normalizeCode(e.name) === "AKBAR") ??
-    activeEmployees.find((e) => isLeadOrSupportSupervisor(e) === "SUPPORT");
+  // Identify Lead SPV (Assistant Manager / Lead Supervisor) & Support SPV (Supervisor)
+  const putri = activeEmployees.find(
+    (e) => !e.isBackup && resolveSupervisorRole(e) === "LEAD"
+  );
+  const akbar = activeEmployees.find(
+    (e) =>
+      !e.isBackup &&
+      e.id !== putri?.id &&
+      resolveSupervisorRole(e) === "SUPPORT"
+  );
 
   function pickOppositeBandForPartner(
     partnerCode: string,
@@ -1096,17 +1155,24 @@ export function generateWeeklyAutoFill(
     return counts;
   }
 
-  function getJobdeskDayShiftCounts(
+  function getSubGroupKey(employee: ScheduleEmployee): string {
+    const job = normalizeCode(employee.jobdesk);
+    if (job === "TEAM LEAD TEKNIKAL" || job === "TEKNIKAL") {
+      return "TEKNIKAL_POOL";
+    }
+    return job;
+  }
+
+  function getSubGroupDayShiftCounts(
     divisionName: string,
-    jobdesk: string,
+    subGroupKey: string,
     date: string
   ) {
     const counts = { P: 0, M: 0, S: 0 };
     const normalizedDiv = normalizeCode(divisionName);
-    const normalizedJob = normalizeCode(jobdesk);
     for (const emp of activeEmployees) {
       if (normalizeCode(emp.divisionName) !== normalizedDiv) continue;
-      if (normalizeCode(emp.jobdesk) !== normalizedJob) continue;
+      if (getSubGroupKey(emp) !== subGroupKey) continue;
       const code = getCellCode(emp.id, date);
       if (!isWorkingShift(code)) continue;
       if (isMorningShift(code)) counts.P += 1;
@@ -1122,11 +1188,7 @@ export function generateWeeklyAutoFill(
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 
   const cashierEmployees = regularSchedulable
-    .filter(
-      (emp) =>
-        normalizeCode(emp.divisionName) === "CAFE" &&
-        normalizeCode(emp.jobdesk) === "CASHIER"
-    )
+    .filter((emp) => isGuideCoverEligible(emp))
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 
   for (let d = 0; d < dates.length; d++) {
@@ -1165,7 +1227,7 @@ export function generateWeeklyAutoFill(
 
       if (
         normalizeCode(emp.divisionName) === "GUIDE" ||
-        (normalizeCode(emp.jobdesk) === "CASHIER" && code === "P (GUIDE)")
+        (isGuideCoverEligible(emp) && code === "P (GUIDE)")
       ) {
         activeGuideCount += 1;
       }
@@ -1237,9 +1299,7 @@ export function generateWeeklyAutoFill(
             isCellAvailable(emp.id, date)
         )
         .sort((a, b) => {
-          const jobCmp = normalizeCode(a.jobdesk).localeCompare(
-            normalizeCode(b.jobdesk)
-          );
+          const jobCmp = getSubGroupKey(a).localeCompare(getSubGroupKey(b));
           if (jobCmp !== 0) return jobCmp;
 
           const aStats = countCurrentWeekShifts(a.id);
@@ -1256,11 +1316,11 @@ export function generateWeeklyAutoFill(
         });
 
       for (const emp of emptyMembers) {
-        const jobKey = normalizeCode(emp.jobdesk);
+        const jobKey = getSubGroupKey(emp);
         if (!jobCountsByKey.has(jobKey)) {
           jobCountsByKey.set(
             jobKey,
-            getJobdeskDayShiftCounts(division.name, emp.jobdesk, date)
+            getSubGroupDayShiftCounts(division.name, jobKey, date)
           );
         }
         const jobCounts = jobCountsByKey.get(jobKey)!;
@@ -1275,7 +1335,7 @@ export function generateWeeklyAutoFill(
 
   // --------------------------------------------------------------------------
   // TAHAP 5: Smart Rotasi BAKING (CAFE)
-  // Prioritaskan Commies/Mixologist shift Pagi/Mid (hindari SPV & P Guide)
+  // Prioritaskan bakingPriority = 1 (Commies/Mixologist) shift Pagi/Mid (hindari SPV & P Guide)
   // --------------------------------------------------------------------------
   const allEntries = Array.from(workingMap.values());
   const existingBakingByDate = new Map<string, string>();
@@ -1292,14 +1352,16 @@ export function generateWeeklyAutoFill(
   }
 
   function getBakingRolePriority(emp: ScheduleEmployee, date: string): number {
-    const job = normalizeCode(emp.jobdesk);
     const shift = getCellCode(emp.id, date);
-    if (job === "SUPERVISOR") return 3;
-    const isKitchenBar = job.includes("COMMIES") || job.includes("MIXOLOGIST");
-    if (isKitchenBar && (shift === "P" || shift === "M" || shift === "HP")) {
+    if (resolveSupervisorRole(emp) !== null) return 3;
+    const dbPriority = resolveBakingPriority(emp);
+    if (dbPriority === 1 && (shift === "P" || shift === "M" || shift === "HP")) {
       return 0;
     }
-    if (isKitchenBar || (job === "CASHIER" && shift !== "P (GUIDE)" && !isClosingShift(shift))) {
+    if (
+      dbPriority === 1 ||
+      (dbPriority === 2 && shift !== "P (GUIDE)" && !isClosingShift(shift))
+    ) {
       return 1;
     }
     return 2;

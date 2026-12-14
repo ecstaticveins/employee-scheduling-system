@@ -14,15 +14,22 @@ function SettingsSkeleton() {
 async function SettingsContent() {
   const supabase = await createClient();
 
-  const [divisionsRes, employeesRes, branchesRes] = await Promise.all([
+  const [divisionsRes, jobdesksRes, employeesRes, branchesRes] = await Promise.all([
     supabase
       .from("divisions")
       .select("id, name, sort_order, created_at")
       .order("sort_order", { ascending: true }),
     supabase
+      .from("jobdesks")
+      .select(
+        "id, code, name, hierarchy_rank, employment_type, supervisor_role, default_division_name, can_cover_guide, baking_priority, default_shift_hint, is_outlet_schedulable, is_active, created_at, updated_at"
+      )
+      .order("hierarchy_rank", { ascending: true })
+      .order("name", { ascending: true }),
+    supabase
       .from("employees")
       .select(
-        "id, division_id, name, jobdesk, is_backup, default_shift, is_active, sort_order, pin_code, created_at"
+        "id, division_id, jobdesk_id, name, jobdesk, is_backup, default_shift, is_active, sort_order, pin_code, created_at"
       )
       .order("sort_order", { ascending: true }),
     supabase
@@ -32,7 +39,12 @@ async function SettingsContent() {
       .order("code", { ascending: true }),
   ]);
 
-  if (divisionsRes.error || employeesRes.error || branchesRes.error) {
+  if (
+    divisionsRes.error ||
+    jobdesksRes.error ||
+    employeesRes.error ||
+    branchesRes.error
+  ) {
     return (
       <div className="rounded-xl border border-status-danger-border bg-status-danger-bg p-5 text-[13.5px] text-status-danger-text">
         Gagal memuat Master Data dari database. Silakan muat ulang halaman.
@@ -43,6 +55,7 @@ async function SettingsContent() {
   return (
     <SettingsManager
       divisions={divisionsRes.data ?? []}
+      jobdesks={jobdesksRes.data ?? []}
       employees={employeesRes.data ?? []}
       branches={branchesRes.data ?? []}
     />
@@ -57,8 +70,8 @@ export default function SettingsPage() {
           Master Data
         </h1>
         <p className="mt-0.5 text-[13.5px] text-ink-secondary">
-          Kelola daftar kru aktif per divisi dan kode cabang tujuan perbantuan
-          (luar cabang) XXI TSM Rungkut.
+          Kelola daftar kru aktif per divisi, master posisi jobdesk XXI, dan
+          kode cabang tujuan perbantuan (luar cabang) TSM Rungkut.
         </p>
       </div>
 

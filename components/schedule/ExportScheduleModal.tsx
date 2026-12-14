@@ -15,7 +15,7 @@ import {
 import { useScheduleStore } from "@/store/useScheduleStore";
 import { ExportCanvas } from "@/components/schedule/ExportCanvas";
 
-export function ExportScheduleButton() {
+export function ExportScheduleButton({ compact = false }: { compact?: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -23,10 +23,13 @@ export function ExportScheduleButton() {
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-semibold text-white transition-colors hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-brand/30"
+        title="Ekspor jadwal ke gambar PNG (Detail AM atau Compact Kru)"
+        className={`inline-flex items-center gap-1.5 rounded-lg bg-brand font-semibold text-white transition-colors hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-brand/30 ${
+          compact ? "h-8 px-2.5 text-[12px]" : "h-9 px-3.5 text-[13px]"
+        }`}
       >
-        <ImageDown className="h-4 w-4" />
-        <span>Ekspor Gambar AM</span>
+        <ImageDown className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
+        <span>Ekspor PNG</span>
       </button>
 
       {isOpen && <ExportScheduleModal onClose={() => setIsOpen(false)} />}
@@ -43,6 +46,7 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
   const homeBranchCode = useScheduleStore((s) => s.homeBranchCode);
 
   const exportRef = useRef<HTMLDivElement>(null);
+  const [showDetails, setShowDetails] = useState(true);
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -50,6 +54,10 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
     "idle" | "copying" | "copied" | "error"
   >("idle");
   const [copyErrorText, setCopyErrorText] = useState<string | null>(null);
+
+  const exportFileName = schedule
+    ? `jadwal-xxi-tsm-${schedule.start_date}${showDetails ? "" : "-compact"}.png`
+    : "jadwal-xxi-tsm.png";
 
   const generatePng = useCallback(async () => {
     const node = exportRef.current;
@@ -91,7 +99,7 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
     } else {
       setIsGenerating(false);
     }
-  }, [schedule, generatePng]);
+  }, [schedule, showDetails, generatePng]);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -107,7 +115,7 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
     if (!previewDataUrl || !schedule) return;
     const link = document.createElement("a");
     link.href = previewDataUrl;
-    link.download = `jadwal-xxi-tsm-${schedule.start_date}.png`;
+    link.download = exportFileName;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -183,6 +191,7 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
             entries={entries}
             dailyTasks={dailyTasks}
             homeBranchCode={homeBranchCode}
+            showDetails={showDetails}
           />
         </div>
       )}
@@ -198,23 +207,72 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
               id="export-modal-title"
               className="text-[16px] font-bold text-ink"
             >
-              Pratinjau Ekspor PNG — Area Manager
+              {showDetails
+                ? "Pratinjau Ekspor PNG — Detail (AM)"
+                : "Pratinjau Ekspor PNG — Compact (Kru)"}
             </h2>
             <p className="text-[12px] text-ink-secondary">
-              Kanvas tetap{" "}
-              <span className="font-mono font-semibold text-ink">1200px</span>{" "}
-              (2x Retina PNG) siap kirim ke WhatsApp tanpa terpotong.
+              {showDetails ? (
+                <>
+                  Format lengkap dengan rekap harian, baking, catatan, &amp; TTD
+                  AM (
+                  <span className="font-mono font-semibold text-ink">
+                    1200px
+                  </span>
+                  ).
+                </>
+              ) : (
+                <>
+                  Format ringkas hanya nama karyawan, hari/tanggal, &amp; shift (
+                  <span className="font-mono font-semibold text-ink">
+                    1200px
+                  </span>
+                  ).
+                </>
+              )}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup pratinjau ekspor"
-            className="rounded-lg p-1.5 text-ink-muted hover:bg-sunken hover:text-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showDetails}
+              onClick={() => setShowDetails((prev) => !prev)}
+              title="Beralih antara tampilan Detail lengkap dan Compact ringkas"
+              className={`inline-flex h-8 items-center gap-2 rounded-lg border px-2.5 text-[12px] font-semibold transition-colors ${
+                showDetails
+                  ? "border-brand/30 bg-brand-soft/70 text-brand"
+                  : "border-border-subtle bg-sunken text-ink-secondary hover:text-ink"
+              }`}
+            >
+              <span>Detail</span>
+              <span className="font-mono text-[10.5px] font-bold">
+                {showDetails ? "ON" : "OFF"}
+              </span>
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                  showDetails ? "bg-brand" : "bg-border-strong"
+                }`}
+              >
+                <span
+                  className={`inline-block h-3 w-3 rounded-full bg-white shadow-2xs transition-transform ${
+                    showDetails ? "translate-x-3.5" : "translate-x-0.5"
+                  }`}
+                />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup pratinjau ekspor"
+              className="rounded-lg p-1.5 text-ink-muted hover:bg-sunken hover:text-ink"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {/* Preview Area */}
@@ -273,7 +331,7 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
             )}
             {copyFeedback === "idle" && schedule && (
               <span className="font-mono text-[11.5px] text-ink-muted">
-                File: jadwal-xxi-tsm-{schedule.start_date}.png
+                File: {exportFileName}
               </span>
             )}
           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Info,
   Loader2,
+  Lock,
   LockOpen,
   RotateCcw,
   Wand2,
@@ -35,9 +36,9 @@ interface ScheduleDetailHeaderProps {
 }
 
 const STATUS_OPTIONS: { value: ScheduleStatus; label: string }[] = [
-  { value: "DRAFT", label: "DRAFT (Penyusunan)" },
-  { value: "REVIEW_AM", label: "REVIEW AM (Diajukan)" },
-  { value: "APPROVED", label: "APPROVED (Disetujui)" },
+  { value: "DRAFT", label: "Status: DRAFT" },
+  { value: "REVIEW_AM", label: "Status: REVIEW AM" },
+  { value: "APPROVED", label: "Status: APPROVED" },
 ];
 
 export function ScheduleDetailHeader({
@@ -58,6 +59,27 @@ export function ScheduleDetailHeader({
   } | null>(null);
   const [isStatusPending, startStatusTransition] = useTransition();
   const [isResetPending, startResetTransition] = useTransition();
+
+  const streakWarningEnabled = useScheduleStore((s) => s.streakWarningEnabled);
+  const setStreakWarningEnabled = useScheduleStore(
+    (s) => s.setStreakWarningEnabled
+  );
+  const toggleStreakWarning = useScheduleStore((s) => s.toggleStreakWarning);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(
+        "xxi_schedule_streak_warning_enabled"
+      );
+      if (saved === "false") {
+        setStreakWarningEnabled(false);
+      } else if (saved === "true") {
+        setStreakWarningEnabled(true);
+      }
+    } catch {
+      // Ignore storage read errors in restricted browsers
+    }
+  }, [setStreakWarningEnabled]);
 
   async function handleAutoFill() {
     if (currentStatus === "APPROVED" || isAutoFilling) return;
@@ -149,38 +171,35 @@ export function ScheduleDetailHeader({
   return (
     <>
       <div
-        className="rounded-xl border border-border-subtle bg-card p-4 sm:p-5"
+        className="rounded-xl border border-border-subtle bg-card p-3.5 sm:px-5 sm:py-4"
         style={{ boxShadow: "var(--shadow-card)" }}
       >
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-1.5">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div className="space-y-1">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink-secondary transition-colors hover:text-brand"
+              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-secondary transition-colors hover:text-brand"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Kembali ke Daftar Jadwal</span>
+              <span>Daftar Jadwal</span>
             </Link>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-[20px] font-bold tracking-tight text-ink tabular-nums sm:text-[22px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-[18px] font-bold tracking-tight text-ink tabular-nums sm:text-[21px]">
                 {formatIndonesianDateRange(startDate, endDate)}
               </h1>
               <StatusBadge status={currentStatus} />
+              <span className="font-mono text-[11.5px] text-ink-muted tabular-nums">
+                ({startDate} s/d {endDate})
+              </span>
             </div>
-
-            <p className="font-mono text-[12px] text-ink-muted tabular-nums">
-              Periode: {startDate} s/d {endDate} (Senin – Minggu)
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-            <div className="flex w-full items-center gap-2 sm:w-auto">
-              <label
-                htmlFor="schedule-status-select"
-                className="shrink-0 text-[12.5px] font-medium text-ink-secondary"
-              >
-                Status:
+          {/* Box Button-Button Terpadu */}
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border-subtle bg-sunken/70 p-1.5">
+            <div className="inline-flex items-center gap-1">
+              <label htmlFor="schedule-status-select" className="sr-only">
+                Status Jadwal
               </label>
               <select
                 id="schedule-status-select"
@@ -189,7 +208,7 @@ export function ScheduleDetailHeader({
                 onChange={(e) =>
                   handleStatusChange(e.target.value as ScheduleStatus)
                 }
-                className="h-9 flex-1 rounded-lg border border-border-subtle bg-card pl-3 text-[13px] font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:bg-sunken sm:flex-none"
+                className="h-8 rounded-lg border border-border-subtle bg-card pl-2.5 text-[12px] font-semibold text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:bg-sunken"
               >
                 {STATUS_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -198,67 +217,93 @@ export function ScheduleDetailHeader({
                 ))}
               </select>
               {isStatusPending && (
-                <Loader2 className="h-4 w-4 animate-spin text-brand" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" />
               )}
             </div>
 
-            <ExportScheduleButton />
-
             <button
               type="button"
-              disabled={
-                isAutoFilling ||
-                isResetPending ||
-                isStatusPending ||
-                currentStatus === "APPROVED"
-              }
-              title={
-                currentStatus === "APPROVED"
-                  ? "Buka revisi terlebih dahulu untuk menjalankan Auto-Fill"
-                  : "Lengkapi sel kosong menggunakan aturan Hybrid 4-Tahap"
-              }
-              onClick={() => void handleAutoFill()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand/30 bg-brand-soft px-3 text-[13px] font-semibold text-brand transition-colors hover:bg-brand hover:text-white focus:outline-none focus:ring-2 focus:ring-brand/25 disabled:cursor-not-allowed disabled:opacity-50"
+              role="switch"
+              aria-checked={streakWarningEnabled}
+              onClick={toggleStreakWarning}
+              title="Aktifkan/nonaktifkan peringatan kerja ≥ 8 hari beruntun lintas minggu saat mengisi jadwal"
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-semibold transition-colors ${
+                streakWarningEnabled
+                  ? "border-brand/30 bg-brand-soft/70 text-brand"
+                  : "border-border-subtle bg-card text-ink-muted hover:bg-sunken hover:text-ink"
+              }`}
             >
-              {isAutoFilling ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Wand2 className="h-3.5 w-3.5" />
-              )}
-              <span>{isAutoFilling ? "Mengisi..." : "Auto-Fill Jadwal"}</span>
+              <span>Cek Streak ≥8h</span>
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                  streakWarningEnabled ? "bg-brand" : "bg-border-strong"
+                }`}
+              >
+                <span
+                  className={`inline-block h-3 w-3 rounded-full bg-white shadow-2xs transition-transform ${
+                    streakWarningEnabled ? "translate-x-3.5" : "translate-x-0.5"
+                  }`}
+                />
+              </span>
             </button>
 
-            {currentStatus === "APPROVED" && (
-              <button
-                type="button"
-                disabled={isStatusPending || isResetPending}
-                onClick={() => handleStatusChange("DRAFT")}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-strong bg-card px-3 text-[13px] font-semibold text-ink transition-colors hover:bg-sunken focus:outline-none focus:ring-2 focus:ring-brand/25 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <LockOpen className="h-3.5 w-3.5 text-brand" />
-                <span>Buka Revisi</span>
-              </button>
+            <span
+              aria-hidden="true"
+              className="mx-0.5 hidden h-5 w-px bg-border-subtle sm:block"
+            />
+
+            {currentStatus === "APPROVED" ? (
+              <div className="inline-flex h-8 items-center overflow-hidden rounded-lg border border-status-success-border bg-status-success-bg text-[12px] font-semibold">
+                <span
+                  title="Jadwal berstatus APPROVED (Mode Baca / Terkunci)"
+                  className="inline-flex h-full items-center gap-1 px-2.5 text-status-success-text"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Mode Baca</span>
+                </span>
+                <button
+                  type="button"
+                  disabled={isStatusPending || isResetPending}
+                  onClick={() => handleStatusChange("DRAFT")}
+                  title="Buka kunci jadwal agar dapat diedit kembali"
+                  className="inline-flex h-full items-center gap-1 border-l border-status-success-border bg-card px-2.5 text-ink transition-colors hover:bg-sunken focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <LockOpen className="h-3.5 w-3.5 text-brand" />
+                  <span>Buka Revisi</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={isAutoFilling || isResetPending || isStatusPending}
+                  title="Lengkapi sel kosong menggunakan aturan Hybrid 4-Tahap"
+                  onClick={() => void handleAutoFill()}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-brand/30 bg-brand-soft px-2.5 text-[12px] font-semibold text-brand transition-colors hover:bg-brand hover:text-white focus:outline-none focus:ring-2 focus:ring-brand/25 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isAutoFilling ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Wand2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>{isAutoFilling ? "Mengisi..." : "Auto-Fill"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isAutoFilling || isResetPending || isStatusPending}
+                  title="Reset seluruh shift pada periode ini"
+                  onClick={() => setIsResetDialogOpen(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-2.5 text-[12px] font-semibold text-status-danger-text transition-colors hover:bg-status-danger-text hover:text-white focus:outline-none focus:ring-2 focus:ring-status-danger-text/25 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset</span>
+                </button>
+              </>
             )}
 
-            <button
-              type="button"
-              disabled={
-                isAutoFilling ||
-                isResetPending ||
-                isStatusPending ||
-                currentStatus === "APPROVED"
-              }
-              title={
-                currentStatus === "APPROVED"
-                  ? "Buka revisi terlebih dahulu untuk mereset jadwal"
-                  : "Reset seluruh shift pada periode ini"
-              }
-              onClick={() => setIsResetDialogOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 text-[13px] font-semibold text-status-danger-text transition-colors hover:bg-status-danger-text hover:text-white focus:outline-none focus:ring-2 focus:ring-status-danger-text/25 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Jadwal</span>
-            </button>
+            <ExportScheduleButton compact />
           </div>
         </div>
 

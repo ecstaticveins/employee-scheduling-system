@@ -15,7 +15,6 @@ import {
   ChevronUp,
   Coffee,
   Loader2,
-  Lock,
   Redo2,
   RefreshCw,
   Sparkles,
@@ -109,6 +108,7 @@ export function ScheduleMatrix({
   const storePrevWeekEntries = useScheduleStore((s) => s.previousWeekEntries);
   const syncStatus = useScheduleStore((s) => s.syncStatus);
   const syncError = useScheduleStore((s) => s.syncError);
+  const streakWarningEnabled = useScheduleStore((s) => s.streakWarningEnabled);
   const prompts = useScheduleStore((s) => s.prompts);
   const canUndo = useScheduleStore((s) => s.historyPast.length > 0);
   const canRedo = useScheduleStore((s) => s.historyFuture.length > 0);
@@ -245,33 +245,126 @@ export function ScheduleMatrix({
     }));
   }, [storeSchedule?.id, schedule.id, storePrevWeekEntries, previousWeekEntries]);
 
-  const [streakWarningEnabled, setStreakWarningEnabled] = useState(true);
+  const tableScrollRef = useRef<HTMLDivElement>(null);
+  const floatingScrollRef = useRef<HTMLDivElement>(null);
+  const theadRowRef = useRef<HTMLTableRowElement>(null);
+  const tbodyRef = useRef<HTMLTableSectionElement>(null);
+  const isSyncingHorizontalRef = useRef(false);
+
+  const [stickyTopOffset, setStickyTopOffset] = useState(56);
+  const [showFloatingHeader, setShowFloatingHeader] = useState(false);
+  const [colWidths, setColWidths] = useState<number[]>([]);
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(
-        "xxi_schedule_streak_warning_enabled"
+    const rowEl = theadRowRef.current;
+    if (!rowEl) return;
+
+    const measureColumns = () => {
+      const widths = Array.from(rowEl.children).map((cell) =>
+        cell.getBoundingClientRect().width
       );
-      if (saved === "false") {
-        setStreakWarningEnabled(false);
+      if (widths.length > 0) {
+        setColWidths(widths);
       }
-    } catch {
-      // Ignore storage read errors in restricted browsers
+    };
+
+    measureColumns();
+    const observer = new ResizeObserver(measureColumns);
+    observer.observe(rowEl);
+    Array.from(rowEl.children).forEach((cell) => observer.observe(cell));
+    window.addEventListener("resize", measureColumns);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measureColumns);
+    };
+  }, [weekDates.length, orderedEmployees.length]);
+
+  useEffect(() => {
+    let rafId = 0;
+
+    const updateStickyState = () => {
+      rafId = 0;
+      const headerEl = document.querySelector("header");
+      const topOffset = headerEl
+        ? Math.round(headerEl.getBoundingClientRect().height)
+        : 56;
+      setStickyTopOffset((prev) => (prev === topOffset ? prev : topOffset));
+
+      const theadEl = theadRowRef.current;
+      const tbodyEl = tbodyRef.current;
+      if (!theadEl || !tbodyEl) return;
+
+      const theadRect = theadEl.getBoundingClientRect();
+      const tbodyRect = tbodyEl.getBoundingClientRect();
+
+      const shouldShow =
+        theadRect.top < topOffset &&
+        tbodyRect.bottom > topOffset + theadRect.height;
+
+      setShowFloatingHeader((prev) =>
+        prev === shouldShow ? prev : shouldShow
+      );
+    };
+
+    const handleViewportChange = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(updateStickyState);
+    };
+
+    updateStickyState();
+    window.addEventListener("scroll", handleViewportChange, {
+      passive: true,
+    });
+    window.addEventListener("resize", handleViewportChange);
+
+    const headerEl = document.querySelector("header");
+    const headerObserver = headerEl
+      ? new ResizeObserver(handleViewportChange)
+      : null;
+    if (headerEl && headerObserver) {
+      headerObserver.observe(headerEl);
     }
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", handleViewportChange);
+      window.removeEventListener("resize", handleViewportChange);
+      headerObserver?.disconnect();
+    };
   }, []);
 
-  function toggleStreakWarning() {
-    setStreakWarningEnabled((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(
-          "xxi_schedule_streak_warning_enabled",
-          String(next)
-        );
-      } catch {
-        // Ignore storage write errors
-      }
-      return next;
+  useEffect(() => {
+    if (
+      showFloatingHeader &&
+      floatingScrollRef.current &&
+      tableScrollRef.current
+    ) {
+      floatingScrollRef.current.scrollLeft = tableScrollRef.current.scrollLeft;
+    }
+  }, [showFloatingHeader]);
+
+  function handleTableHorizontalScroll() {
+    if (isSyncingHorizontalRef.current) return;
+    const source = tableScrollRef.current;
+    const target = floatingScrollRef.current;
+    if (!source || !target) return;
+    isSyncingHorizontalRef.current = true;
+    target.scrollLeft = source.scrollLeft;
+    requestAnimationFrame(() => {
+      isSyncingHorizontalRef.current = false;
+    });
+  }
+
+  function handleFloatingHeaderScroll() {
+    if (isSyncingHorizontalRef.current) return;
+    const source = floatingScrollRef.current;
+    const target = tableScrollRef.current;
+    if (!source || !target) return;
+    isSyncingHorizontalRef.current = true;
+    target.scrollLeft = source.scrollLeft;
+    requestAnimationFrame(() => {
+      isSyncingHorizontalRef.current = false;
     });
   }
 
@@ -487,132 +580,6 @@ export function ScheduleMatrix({
 
   return (
     <div className="min-w-0 space-y-3">
-      {/* Toolbar: Sync Indicator, Undo/Redo & Keyboard Shortcuts */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-card px-4 py-2.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          {syncStatus === "SAVING" && (
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-sunken px-2.5 py-1 text-[12px] font-medium text-ink-secondary">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" />
-              <span>Menyimpan...</span>
-            </span>
-          )}
-          {(syncStatus === "SAVED" || syncStatus === "IDLE") && (
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-status-success-bg px-2.5 py-1 text-[12px] font-medium text-status-success-text">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Tersimpan otomatis</span>
-            </span>
-          )}
-          {syncStatus === "ERROR" && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-status-danger-bg px-2.5 py-1 text-[12px] font-medium text-status-danger-text">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span>{syncError ?? "Gagal menyimpan"}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => void retrySync()}
-                className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-card px-2 py-1 text-[11.5px] font-semibold text-ink hover:bg-sunken"
-              >
-                <RefreshCw className="h-3 w-3" />
-                <span>Coba Lagi</span>
-              </button>
-            </div>
-          )}
-
-          {!isReadOnly && (
-            <div
-              className="inline-flex items-center gap-1 border-l border-border-subtle pl-2.5"
-              role="group"
-              aria-label="Riwayat edit jadwal"
-            >
-              <button
-                type="button"
-                disabled={!canUndo}
-                onClick={() => {
-                  setPickerState(null);
-                  undo();
-                }}
-                title="Undo perubahan terakhir (Ctrl/Cmd + Z)"
-                aria-label="Undo perubahan jadwal"
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-border-subtle bg-card px-2 text-[11.5px] font-semibold text-ink-secondary transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Undo2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Undo</span>
-              </button>
-              <button
-                type="button"
-                disabled={!canRedo}
-                onClick={() => {
-                  setPickerState(null);
-                  redo();
-                }}
-                title="Redo perubahan (Ctrl/Cmd + Shift + Z)"
-                aria-label="Redo perubahan jadwal"
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-border-subtle bg-card px-2 text-[11.5px] font-semibold text-ink-secondary transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Redo2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Redo</span>
-              </button>
-            </div>
-          )}
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={streakWarningEnabled}
-            onClick={toggleStreakWarning}
-            title="Aktifkan/nonaktifkan peringatan kerja ≥ 8 hari beruntun lintas minggu saat mengisi jadwal"
-            className={`inline-flex h-7 items-center gap-2 rounded-md border px-2 text-[11.5px] font-semibold transition-colors ${
-              streakWarningEnabled
-                ? "border-brand/30 bg-brand-soft/60 text-brand"
-                : "border-border-subtle bg-card text-ink-muted hover:bg-sunken hover:text-ink"
-            }`}
-          >
-            <span>Cek Streak ≥8h</span>
-            <span
-              aria-hidden="true"
-              className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-                streakWarningEnabled ? "bg-brand" : "bg-border-strong"
-              }`}
-            >
-              <span
-                className={`inline-block h-3 w-3 rounded-full bg-white shadow-2xs transition-transform ${
-                  streakWarningEnabled ? "translate-x-3.5" : "translate-x-0.5"
-                }`}
-              />
-            </span>
-          </button>
-        </div>
-
-        <div className="hidden items-center gap-2 font-mono text-[11px] text-ink-muted md:flex">
-          {isReadOnly ? (
-            <span className="inline-flex items-center gap-1 font-sans font-semibold text-status-success-text">
-              <Lock className="h-3.5 w-3.5" />
-              Mode Baca (APPROVED)
-            </span>
-          ) : (
-            <>
-              <span>Navigasi: ↑ ↓ ← →</span>
-              <span>·</span>
-              <span>Pintasan: P, M, S, O, X, Del</span>
-              <span>·</span>
-              <span>Ctrl/Cmd+Z / Shift+Z</span>
-            </>
-          )}
-        </div>
-      </div>
-
-      {isReadOnly && (
-        <div className="flex items-center gap-2 rounded-xl border border-status-success-border bg-status-success-bg px-4 py-2.5 text-[12.5px] font-medium text-status-success-text">
-          <Lock className="h-4 w-4 shrink-0" />
-          <span>
-            Jadwal ini berstatus <strong>APPROVED</strong> dan dikunci untuk
-            menjaga konsistensi. Klik <strong>Buka Revisi</strong> di header
-            jika Area Manager meminta perubahan.
-          </span>
-        </div>
-      )}
-
       {/* Auto-Fill Prompts (Weekend choice & Monday prev-Sunday reminder) */}
       {prompts.length > 0 && (
         <div className="space-y-2">
@@ -717,45 +684,199 @@ export function ScheduleMatrix({
         </div>
       )}
 
-      {/* Schedule Matrix Grid */}
+      {/* Schedule Matrix Grid (Single page scroll + synced sticky day headers) */}
       <div
-        className="max-h-[70vh] overflow-auto rounded-xl border border-border-subtle bg-card sm:max-h-[75vh]"
+        className="rounded-xl border border-border-subtle bg-card"
         style={{ boxShadow: "var(--shadow-card)" }}
       >
-        <table className="w-full min-w-[980px] border-separate border-spacing-0 text-left">
-          <thead>
-            <tr className="bg-sunken">
-              <th
-                scope="col"
-                className="sticky top-0 left-0 z-30 w-[138px] min-w-[138px] max-w-[148px] border-b border-r border-border-subtle bg-sunken px-2.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-ink-secondary sm:w-[215px] sm:min-w-[215px] sm:max-w-none sm:px-3 sm:text-[11.5px]"
-                style={{ boxShadow: "var(--shadow-sticky)" }}
+        {/* Slim Utility Bar: Icon Sync Status, Undo/Redo & Keyboard Shortcuts */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-border-subtle bg-sunken/35 px-3 py-1.5">
+          <div className="flex items-center gap-2">
+            {syncStatus === "SAVING" && (
+              <span
+                role="status"
+                title="Menyimpan perubahan otomatis..."
+                aria-label="Menyimpan perubahan otomatis"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border-subtle bg-card text-brand"
               >
-                Karyawan / Jobdesk
-              </th>
-              {weekDates.map((date) => (
-                <th
-                  key={date}
-                  scope="col"
-                  className="sticky top-0 z-20 min-w-[104px] border-b border-r border-border-subtle bg-sunken px-2 py-2 text-center"
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              </span>
+            )}
+            {(syncStatus === "SAVED" || syncStatus === "IDLE") && (
+              <span
+                role="status"
+                title="Tersimpan otomatis"
+                aria-label="Tersimpan otomatis"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-status-success-border bg-status-success-bg text-status-success-text"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              </span>
+            )}
+            {syncStatus === "ERROR" && (
+              <div className="inline-flex items-center gap-1.5">
+                <span
+                  role="alert"
+                  title={syncError ?? "Gagal menyimpan perubahan"}
+                  aria-label={syncError ?? "Gagal menyimpan perubahan"}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-status-danger-border bg-status-danger-bg text-status-danger-text"
                 >
-                  <div className="text-[12px] font-bold text-ink">
-                    {getIndonesianDayName(date)}
-                  </div>
-                  <div className="font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
-                    {formatShortDate(date)}
-                  </div>
-                </th>
-              ))}
-              <th
-                scope="col"
-                className="sticky top-0 z-20 min-w-[98px] border-b border-border-subtle bg-sunken px-2.5 py-2 text-center text-[11.5px] font-bold uppercase tracking-wider text-ink-secondary"
-              >
-                Rekap
-              </th>
-            </tr>
-          </thead>
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void retrySync()}
+                  title="Coba sinkronkan ulang ke Supabase"
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-status-danger-border bg-card px-2 text-[11px] font-semibold text-status-danger-text hover:bg-status-danger-bg"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  <span>Coba Lagi</span>
+                </button>
+              </div>
+            )}
 
-          <tbody>
+            {!isReadOnly && (
+              <div
+                className="inline-flex items-center overflow-hidden rounded-md border border-border-subtle bg-card"
+                role="group"
+                aria-label="Riwayat edit jadwal"
+              >
+                <button
+                  type="button"
+                  disabled={!canUndo}
+                  onClick={() => {
+                    setPickerState(null);
+                    undo();
+                  }}
+                  title="Undo perubahan terakhir (Ctrl/Cmd + Z)"
+                  aria-label="Undo perubahan jadwal"
+                  className="inline-flex h-7 items-center gap-1 px-2 text-[11.5px] font-semibold text-ink-secondary transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Undo2 className="h-3.5 w-3.5" />
+                </button>
+                <span aria-hidden="true" className="h-4 w-px bg-border-subtle" />
+                <button
+                  type="button"
+                  disabled={!canRedo}
+                  onClick={() => {
+                    setPickerState(null);
+                    redo();
+                  }}
+                  title="Redo perubahan (Ctrl/Cmd + Shift + Z)"
+                  aria-label="Redo perubahan jadwal"
+                  className="inline-flex h-7 items-center gap-1 px-2 text-[11.5px] font-semibold text-ink-secondary transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Redo2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {!isReadOnly && (
+            <div className="hidden items-center gap-1.5 font-mono text-[11px] text-ink-muted md:flex">
+              <span>↑↓←→</span>
+              <span>·</span>
+              <span>P, M, S, O, X, Del</span>
+              <span>·</span>
+              <span>Ctrl+Z / Shift+Z</span>
+            </div>
+          )}
+        </div>
+
+        {/* Sticky 0px-height anchor for floating day headers synced with horizontal scroll */}
+        <div
+          style={{ top: `${stickyTopOffset}px` }}
+          className="sticky z-20 h-0 overflow-visible"
+          aria-hidden="true"
+        >
+          {showFloatingHeader && colWidths.length === weekDates.length + 2 && (
+            <div
+              ref={floatingScrollRef}
+              onScroll={handleFloatingHeaderScroll}
+              className="overflow-x-auto border-b border-border-subtle bg-sunken [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              style={{ boxShadow: "0 4px 10px -2px rgba(15, 23, 42, 0.08)" }}
+            >
+              <div
+                className="flex items-stretch bg-sunken"
+                style={{
+                  width: `${colWidths.reduce((acc, w) => acc + w, 0)}px`,
+                }}
+              >
+                <div
+                  className="sticky left-0 z-30 flex shrink-0 items-center border-r border-border-subtle bg-sunken px-2.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-ink-secondary sm:px-3 sm:text-[11.5px]"
+                  style={{
+                    width: `${colWidths[0]}px`,
+                    boxShadow: "var(--shadow-sticky)",
+                  }}
+                >
+                  Karyawan / Jobdesk
+                </div>
+                {weekDates.map((date, idx) => (
+                  <div
+                    key={date}
+                    className="shrink-0 border-r border-border-subtle bg-sunken px-2 py-2 text-center"
+                    style={{ width: `${colWidths[idx + 1]}px` }}
+                  >
+                    <div className="text-[12px] font-bold text-ink">
+                      {getIndonesianDayName(date)}
+                    </div>
+                    <div className="font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
+                      {formatShortDate(date)}
+                    </div>
+                  </div>
+                ))}
+                <div
+                  className="flex shrink-0 items-center justify-center bg-sunken px-2.5 py-2 text-center text-[11.5px] font-bold uppercase tracking-wider text-ink-secondary"
+                  style={{ width: `${colWidths[weekDates.length + 1]}px` }}
+                >
+                  Rekap
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div
+          ref={tableScrollRef}
+          onScroll={handleTableHorizontalScroll}
+          className="overflow-x-auto rounded-b-xl"
+        >
+          <table className="w-full min-w-[980px] border-collapse text-left">
+            <thead>
+              <tr
+                ref={theadRowRef}
+                className="border-b border-border-subtle bg-sunken"
+              >
+                <th
+                  scope="col"
+                  className="sticky left-0 z-20 w-[138px] min-w-[138px] max-w-[148px] border-b border-r border-border-subtle bg-sunken px-2.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-ink-secondary sm:w-[215px] sm:min-w-[215px] sm:max-w-none sm:px-3 sm:text-[11.5px]"
+                  style={{ boxShadow: "var(--shadow-sticky)" }}
+                >
+                  Karyawan / Jobdesk
+                </th>
+                {weekDates.map((date) => (
+                  <th
+                    key={date}
+                    scope="col"
+                    className="min-w-[104px] border-b border-r border-border-subtle bg-sunken px-2 py-2 text-center"
+                  >
+                    <div className="text-[12px] font-bold text-ink">
+                      {getIndonesianDayName(date)}
+                    </div>
+                    <div className="font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
+                      {formatShortDate(date)}
+                    </div>
+                  </th>
+                ))}
+                <th
+                  scope="col"
+                  className="min-w-[98px] border-b border-border-subtle bg-sunken px-2.5 py-2 text-center text-[11.5px] font-bold uppercase tracking-wider text-ink-secondary"
+                >
+                  Rekap
+                </th>
+              </tr>
+            </thead>
+
+            <tbody ref={tbodyRef}>
             {(() => {
               const hasCafeDivision = groupedDivisions.some(
                 ({ division }) => division.name.trim().toUpperCase() === "CAFE"
@@ -944,7 +1065,7 @@ export function ScheduleMatrix({
                                         )
                                       }
                                       aria-label={`${employee.name} ${getIndonesianDayName(date)} ${date}: ${cell?.shift_code || "Kosong"}`}
-                                      className={`flex h-full w-full items-center justify-center px-1.5 transition-colors focus:outline-none ${
+                                      className={`scroll-mt-32 flex h-full w-full items-center justify-center px-1.5 transition-colors focus:outline-none ${
                                         isFocused || isPickerTarget
                                           ? "ring-2 ring-inset ring-brand bg-brand-soft/40"
                                           : "hover:bg-sunken/70"
@@ -1088,8 +1209,9 @@ export function ScheduleMatrix({
               </td>
             </tr>
           </tfoot>
-        </table>
-      </div>
+            </table>
+          </div>
+        </div>
 
       {/* Keterangan Kode & Warna (Legend) */}
       <ShiftLegend homeBranchCode={homeBranchCode} />

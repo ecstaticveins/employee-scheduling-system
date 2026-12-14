@@ -77,6 +77,7 @@ export interface ExportCanvasProps {
   entries: Record<string, StoreShiftEntry>;
   dailyTasks: Record<string, StoreDailyTask>;
   homeBranchCode: string;
+  showDetails?: boolean;
 }
 
 export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
@@ -88,6 +89,7 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
       entries,
       dailyTasks,
       homeBranchCode,
+      showDetails = true,
     },
     ref
   ) {
@@ -138,31 +140,33 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
         <div
           style={{
             display: "flex",
-            alignItems: "flex-start",
+            alignItems: showDetails ? "flex-start" : "center",
             justifyContent: "space-between",
             borderBottom: "2px solid #D0D4E4",
-            paddingBottom: "14px",
-            marginBottom: "16px",
+            paddingBottom: showDetails ? "14px" : "10px",
+            marginBottom: showDetails ? "16px" : "12px",
           }}
         >
           <div>
-            <div
-              style={{
-                fontSize: "11px",
-                fontWeight: 600,
-                letterSpacing: "0.08em",
-                color: "#475569",
-                textTransform: "uppercase",
-              }}
-            >
-              DOKUMEN OPERASIONAL MINGGUAN · KODE CABANG {homeBranchCode}
-            </div>
+            {showDetails && (
+              <div
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 600,
+                  letterSpacing: "0.08em",
+                  color: "#475569",
+                  textTransform: "uppercase",
+                }}
+              >
+                DOKUMEN OPERASIONAL MINGGUAN · KODE CABANG {homeBranchCode}
+              </div>
+            )}
             <h1
               style={{
-                fontSize: "20px",
+                fontSize: showDetails ? "20px" : "18px",
                 fontWeight: 700,
                 color: "#0F172A",
-                margin: "4px 0 0 0",
+                margin: showDetails ? "4px 0 0 0" : 0,
                 letterSpacing: "-0.02em",
               }}
             >
@@ -182,53 +186,59 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                 Periode:{" "}
                 <strong style={{ color: "#0F172A" }}>{dateRangeLabel}</strong>
               </span>
-              <span style={{ color: "#CBD5E1" }}>|</span>
-              <span
-                style={{
-                  fontFamily: "var(--font-jetbrains-mono), monospace",
-                  fontSize: "12px",
-                  fontVariantNumeric: "tabular-nums",
-                }}
-              >
-                {schedule.start_date} s/d {schedule.end_date}
-              </span>
+              {showDetails && (
+                <>
+                  <span style={{ color: "#CBD5E1" }}>|</span>
+                  <span
+                    style={{
+                      fontFamily: "var(--font-jetbrains-mono), monospace",
+                      fontSize: "12px",
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
+                    {schedule.start_date} s/d {schedule.end_date}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "flex-end",
-              gap: "6px",
-            }}
-          >
-            <span
+          {showDetails && (
+            <div
               style={{
-                display: "inline-flex",
-                alignItems: "center",
-                padding: "4px 12px",
-                borderRadius: "6px",
-                backgroundColor: statusMeta.bg,
-                color: statusMeta.text,
-                border: `1px solid ${statusMeta.border}`,
-                fontFamily: "var(--font-jetbrains-mono), monospace",
-                fontSize: "12px",
-                fontWeight: 700,
-                letterSpacing: "0.04em",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "flex-end",
+                gap: "6px",
               }}
             >
-              STATUS: {statusMeta.label}
-            </span>
-            <span
-              style={{
-                fontSize: "11px",
-                color: "#64748B",
-              }}
-            >
-              Format Persetujuan Area Manager
-            </span>
-          </div>
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  padding: "4px 12px",
+                  borderRadius: "6px",
+                  backgroundColor: statusMeta.bg,
+                  color: statusMeta.text,
+                  border: `1px solid ${statusMeta.border}`,
+                  fontFamily: "var(--font-jetbrains-mono), monospace",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  letterSpacing: "0.04em",
+                }}
+              >
+                STATUS: {statusMeta.label}
+              </span>
+              <span
+                style={{
+                  fontSize: "11px",
+                  color: "#64748B",
+                }}
+              >
+                Format Persetujuan Area Manager
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Matriks Jadwal Utuh (Tanpa Scrollbar) */}
@@ -255,7 +265,7 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
               >
                 <th
                   style={{
-                    width: "210px",
+                    width: showDetails ? "210px" : "220px",
                     padding: "9px 12px",
                     textAlign: "left",
                     fontSize: "11px",
@@ -266,15 +276,18 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                     borderRight: "1px solid #D0D4E4",
                   }}
                 >
-                  Karyawan / Jobdesk
+                  {showDetails ? "Karyawan / Jobdesk" : "Karyawan"}
                 </th>
-                {weekDates.map((date) => (
+                {weekDates.map((date, idx) => (
                   <th
                     key={date}
                     style={{
                       padding: "8px 6px",
                       textAlign: "center",
-                      borderRight: "1px solid #D0D4E4",
+                      borderRight:
+                        showDetails || idx < weekDates.length - 1
+                          ? "1px solid #D0D4E4"
+                          : "none",
                     }}
                   >
                     <div
@@ -299,20 +312,22 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                     </div>
                   </th>
                 ))}
-                <th
-                  style={{
-                    width: "96px",
-                    padding: "8px 6px",
-                    textAlign: "center",
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    letterSpacing: "0.05em",
-                    textTransform: "uppercase",
-                    color: "#475569",
-                  }}
-                >
-                  Rekap
-                </th>
+                {showDetails && (
+                  <th
+                    style={{
+                      width: "96px",
+                      padding: "8px 6px",
+                      textAlign: "center",
+                      fontSize: "11px",
+                      fontWeight: 700,
+                      letterSpacing: "0.05em",
+                      textTransform: "uppercase",
+                      color: "#475569",
+                    }}
+                  >
+                    Rekap
+                  </th>
+                )}
               </tr>
             </thead>
 
@@ -388,7 +403,11 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                     }}
                   >
                     <th
-                      colSpan={weekDates.length + 2}
+                      colSpan={
+                        showDetails
+                          ? weekDates.length + 2
+                          : weekDates.length + 1
+                      }
                       style={{
                         padding: "5px 12px",
                         textAlign: "left",
@@ -399,7 +418,9 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                         color: "#0F172A",
                       }}
                     >
-                      {division.name} ({members.length} personel)
+                      {showDetails
+                        ? `${division.name} (${members.length} personel)`
+                        : division.name}
                     </th>
                   </tr>
 
@@ -441,18 +462,20 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                           >
                             {employee.name}
                           </div>
-                          <div
-                            style={{
-                              fontSize: "10.5px",
-                              color: "#475569",
-                              lineHeight: 1.2,
-                            }}
-                          >
-                            {employee.jobdesk}
-                          </div>
+                          {showDetails && (
+                            <div
+                              style={{
+                                fontSize: "10.5px",
+                                color: "#475569",
+                                lineHeight: 1.2,
+                              }}
+                            >
+                              {employee.jobdesk}
+                            </div>
+                          )}
                         </th>
 
-                        {weekDates.map((date) => {
+                        {weekDates.map((date, idx) => {
                           const cell = entries[entryMapKey(employee.id, date)];
                           return (
                             <td
@@ -460,7 +483,10 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                               style={{
                                 padding: "5px 4px",
                                 textAlign: "center",
-                                borderRight: "1px solid #E2E8F0",
+                                borderRight:
+                                  showDetails || idx < weekDates.length - 1
+                                    ? "1px solid #E2E8F0"
+                                    : "none",
                                 verticalAlign: "middle",
                               }}
                             >
@@ -485,45 +511,50 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                           );
                         })}
 
-                        <td
-                          style={{
-                            padding: "5px 6px",
-                            textAlign: "center",
-                            fontFamily:
-                              "var(--font-jetbrains-mono), monospace",
-                            fontSize: "11px",
-                            fontVariantNumeric: "tabular-nums",
-                            color: "#0F172A",
-                          }}
-                        >
-                          <strong>{masukCount}M</strong>
-                          <span style={{ color: "#94A3B8", margin: "0 3px" }}>
-                            ·
-                          </span>
-                          <span
+                        {showDetails && (
+                          <td
                             style={{
-                              color: offCount > 0 ? "#991B1B" : "#94A3B8",
-                              fontWeight: offCount > 0 ? 600 : 400,
+                              padding: "5px 6px",
+                              textAlign: "center",
+                              fontFamily:
+                                "var(--font-jetbrains-mono), monospace",
+                              fontSize: "11px",
+                              fontVariantNumeric: "tabular-nums",
+                              color: "#0F172A",
                             }}
                           >
-                            {offCount} OFF
-                          </span>
-                        </td>
+                            <strong>{masukCount}M</strong>
+                            <span style={{ color: "#94A3B8", margin: "0 3px" }}>
+                              ·
+                            </span>
+                            <span
+                              style={{
+                                color: offCount > 0 ? "#991B1B" : "#94A3B8",
+                                fontWeight: offCount > 0 ? 600 : 400,
+                              }}
+                            >
+                              {offCount} OFF
+                            </span>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
-                  {division.name.trim().toUpperCase() === "CAFE" && bakingRow}
+                  {showDetails &&
+                    division.name.trim().toUpperCase() === "CAFE" &&
+                    bakingRow}
                 </Fragment>
               ))}
 
-                    {!hasCafeDivision && bakingRow}
+                    {showDetails && !hasCafeDivision && bakingRow}
                   </>
                 );
               })()}
             </tbody>
 
             {/* Rekap Harian */}
-            <tfoot>
+            {showDetails && (
+              <tfoot>
               <tr
                 style={{
                   backgroundColor: "#F1F5F9",
@@ -722,16 +753,20 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                 </td>
               </tr>
             </tfoot>
+            )}
           </table>
         </div>
 
         {/* Keterangan Kode & Warna (Legend) */}
-        <div style={{ marginTop: "12px" }}>
-          <ShiftLegend compact homeBranchCode={homeBranchCode} />
-        </div>
+        {showDetails && (
+          <div style={{ marginTop: "12px" }}>
+            <ShiftLegend compact homeBranchCode={homeBranchCode} />
+          </div>
+        )}
 
         {/* Footer Catatan & Tanda Tangan / Persetujuan */}
-        <div
+        {showDetails && (
+          <div
           style={{
             marginTop: "16px",
             display: "flex",
@@ -838,7 +873,8 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
               </div>
             </div>
           </div>
-        </div>
+          </div>
+        )}
       </div>
     );
   }

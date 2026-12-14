@@ -81,12 +81,15 @@ interface ScheduleStoreState {
   hasPreviousSchedule: boolean;
   syncStatus: SyncStatus;
   syncError: string | null;
+  streakWarningEnabled: boolean;
   prompts: AutoFillPrompt[];
   historyPast: ScheduleHistorySnapshot[];
   historyFuture: ScheduleHistorySnapshot[];
 
   initialize: (payload: InitializeSchedulePayload) => void;
   setScheduleStatus: (status: string) => void;
+  setStreakWarningEnabled: (enabled: boolean) => void;
+  toggleStreakWarning: () => void;
   setCellShift: (params: {
     employeeId: string;
     shiftDate: string;
@@ -426,9 +429,27 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
     hasPreviousSchedule: false,
     syncStatus: "IDLE",
     syncError: null,
+    streakWarningEnabled: true,
     prompts: [],
     historyPast: [],
     historyFuture: [],
+
+    setStreakWarningEnabled: (enabled) => {
+      set({ streakWarningEnabled: enabled });
+    },
+
+    toggleStreakWarning: () => {
+      const next = !get().streakWarningEnabled;
+      set({ streakWarningEnabled: next });
+      try {
+        window.localStorage.setItem(
+          "xxi_schedule_streak_warning_enabled",
+          String(next)
+        );
+      } catch {
+        // Ignore storage write errors in restricted browsers
+      }
+    },
 
     initialize: (payload) => {
       clearScheduledSave();

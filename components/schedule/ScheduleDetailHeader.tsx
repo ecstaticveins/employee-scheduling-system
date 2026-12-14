@@ -11,6 +11,7 @@ import {
   Loader2,
   Lock,
   LockOpen,
+  RefreshCw,
   RotateCcw,
   Wand2,
   X,
@@ -60,6 +61,9 @@ export function ScheduleDetailHeader({
   const [isStatusPending, startStatusTransition] = useTransition();
   const [isResetPending, startResetTransition] = useTransition();
 
+  const syncStatus = useScheduleStore((s) => s.syncStatus);
+  const syncError = useScheduleStore((s) => s.syncError);
+  const retrySync = useScheduleStore((s) => s.retrySync);
   const streakWarningEnabled = useScheduleStore((s) => s.streakWarningEnabled);
   const setStreakWarningEnabled = useScheduleStore(
     (s) => s.setStreakWarningEnabled
@@ -195,8 +199,42 @@ export function ScheduleDetailHeader({
             </div>
           </div>
 
-          {/* Box Button-Button Terpadu */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border-subtle bg-sunken/70 p-1.5">
+          {/* Status Tersimpan (Di luar pembungkus button, sebelah Status) & Box Button-Button Terpadu */}
+          <div className="flex items-start gap-2 sm:items-center">
+            {syncStatus === "SAVING" && (
+              <span
+                role="status"
+                title="Menyimpan perubahan otomatis..."
+                aria-label="Menyimpan perubahan otomatis"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-card text-brand"
+              >
+                <Loader2 className="h-4 w-4 animate-spin" />
+              </span>
+            )}
+            {(syncStatus === "SAVED" || syncStatus === "IDLE") && (
+              <span
+                role="status"
+                title="Tersimpan otomatis"
+                aria-label="Tersimpan otomatis"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-status-success-border bg-status-success-bg text-status-success-text"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+              </span>
+            )}
+            {syncStatus === "ERROR" && (
+              <button
+                type="button"
+                onClick={() => void retrySync()}
+                title={`${syncError ?? "Gagal menyimpan perubahan"} — Klik untuk coba lagi`}
+                aria-label="Gagal menyimpan, klik untuk coba lagi"
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-status-danger-border bg-status-danger-bg px-2 text-[11.5px] font-semibold text-status-danger-text transition-colors hover:bg-status-danger-text hover:text-white"
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                <RefreshCw className="h-3 w-3" />
+              </button>
+            )}
+
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 rounded-xl border border-border-subtle bg-sunken/70 p-1.5 xl:flex-none">
             <div className="inline-flex items-center gap-1">
               <label htmlFor="schedule-status-select" className="sr-only">
                 Status Jadwal
@@ -304,6 +342,7 @@ export function ScheduleDetailHeader({
             )}
 
             <ExportScheduleButton compact />
+            </div>
           </div>
         </div>
 

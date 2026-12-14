@@ -165,6 +165,33 @@ describe("computeMonthlyAnalytics", () => {
     assert.deepEqual(report.summary.lowestWeekendOffEmployees, [
       { id: "emp-caca", name: "CACA", count: 0 },
     ]);
+    assert.equal(report.summary.totalWeekendOffInstances, 3);
+    assert.equal(report.summary.totalSundayOffInstances, 1);
+    assert.deepEqual(
+      report.summary.weekendOffTakers.map((t) => ({
+        name: t.name,
+        total: t.totalWeekendOff,
+        sun: t.sundayOffCount,
+      })),
+      [
+        { name: "DIMAS", total: 2, sun: 1 },
+        { name: "LULUK", total: 1, sun: 0 },
+      ]
+    );
+    assert.deepEqual(caca.clopeningEvents, [
+      {
+        prevDate: "2026-12-06",
+        prevShiftCode: "HP/S",
+        date: "2026-12-07",
+        shiftCode: "P",
+      },
+      {
+        prevDate: "2026-12-08",
+        prevShiftCode: "S",
+        date: "2026-12-09",
+        shiftCode: "P (Guide)",
+      },
+    ]);
 
     assert.deepEqual(report.bakingRotation, [
       { employeeId: "emp-caca", name: "CACA", jobdesk: "Cashier", count: 2 },
@@ -225,6 +252,22 @@ describe("computeMonthlyAnalytics", () => {
     assert.equal(caca.streakAlertEvents, 1);
     assert.equal(caca.fatigueStatus, "RAWAN_LELAH");
     assert.equal(caca.hasFatigueAlert, true);
+    assert.deepEqual(caca.workStreakEvents, [
+      {
+        startDate: "2026-11-27",
+        endDate: "2026-12-04",
+        days: 8,
+        severity: "RAWAN_LELAH",
+      },
+    ]);
+    assert.deepEqual(caca.clopeningEvents, [
+      {
+        prevDate: "2026-11-30",
+        prevShiftCode: "S",
+        date: "2026-12-01",
+        shiftCode: "P",
+      },
+    ]);
 
     const luluk = report.employees.find((e) => e.employeeId === "emp-luluk")!;
     assert.equal(luluk.maxWorkStreak, 7);
@@ -232,6 +275,14 @@ describe("computeMonthlyAnalytics", () => {
     assert.equal(luluk.streakAlertEvents, 0);
     assert.equal(luluk.fatigueStatus, "PERLU_PERHATIAN");
     assert.equal(luluk.hasFatigueAlert, false);
+    assert.deepEqual(luluk.workStreakEvents, [
+      {
+        startDate: "2026-12-01",
+        endDate: "2026-12-07",
+        days: 7,
+        severity: "PERLU_PERHATIAN",
+      },
+    ]);
 
     const dimas = report.employees.find((e) => e.employeeId === "emp-dimas")!;
     assert.equal(dimas.totalMasuk, 1); // Only Dec 2

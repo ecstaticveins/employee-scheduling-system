@@ -10,13 +10,10 @@ import {
 } from "react";
 import {
   AlertTriangle,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Coffee,
-  Loader2,
   Redo2,
-  RefreshCw,
   Sparkles,
   Undo2,
   X,
@@ -106,8 +103,6 @@ export function ScheduleMatrix({
     (s) => s.previousSundayEntries
   );
   const storePrevWeekEntries = useScheduleStore((s) => s.previousWeekEntries);
-  const syncStatus = useScheduleStore((s) => s.syncStatus);
-  const syncError = useScheduleStore((s) => s.syncError);
   const streakWarningEnabled = useScheduleStore((s) => s.streakWarningEnabled);
   const prompts = useScheduleStore((s) => s.prompts);
   const canUndo = useScheduleStore((s) => s.historyPast.length > 0);
@@ -120,7 +115,6 @@ export function ScheduleMatrix({
   const undo = useScheduleStore((s) => s.undo);
   const redo = useScheduleStore((s) => s.redo);
   const dismissPrompt = useScheduleStore((s) => s.dismissPrompt);
-  const retrySync = useScheduleStore((s) => s.retrySync);
 
   const serverSnapshotSignature = useMemo(() => {
     const entrySig = initialEntries
@@ -689,89 +683,45 @@ export function ScheduleMatrix({
         className="rounded-xl border border-border-subtle bg-card"
         style={{ boxShadow: "var(--shadow-card)" }}
       >
-        {/* Slim Utility Bar: Icon Sync Status, Undo/Redo & Keyboard Shortcuts */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-border-subtle bg-sunken/35 px-3 py-1.5">
-          <div className="flex items-center gap-2">
-            {syncStatus === "SAVING" && (
-              <span
-                role="status"
-                title="Menyimpan perubahan otomatis..."
-                aria-label="Menyimpan perubahan otomatis"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border-subtle bg-card text-brand"
+        {/* Slim Utility Bar: Undo/Redo & Keyboard Shortcuts (only when editable) */}
+        {!isReadOnly && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-border-subtle bg-sunken/35 px-3 py-1.5">
+            <div
+              className="inline-flex items-center overflow-hidden rounded-md border border-border-subtle bg-card"
+              role="group"
+              aria-label="Riwayat edit jadwal"
+            >
+              <button
+                type="button"
+                disabled={!canUndo}
+                onClick={() => {
+                  setPickerState(null);
+                  undo();
+                }}
+                title="Undo perubahan terakhir (Ctrl/Cmd + Z)"
+                aria-label="Undo perubahan jadwal"
+                className="inline-flex h-7 items-center gap-1 px-2 text-[11.5px] font-semibold text-ink-secondary transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              </span>
-            )}
-            {(syncStatus === "SAVED" || syncStatus === "IDLE") && (
-              <span
-                role="status"
-                title="Tersimpan otomatis"
-                aria-label="Tersimpan otomatis"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-status-success-border bg-status-success-bg text-status-success-text"
+                <Undo2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Undo</span>
+              </button>
+              <span aria-hidden="true" className="h-4 w-px bg-border-subtle" />
+              <button
+                type="button"
+                disabled={!canRedo}
+                onClick={() => {
+                  setPickerState(null);
+                  redo();
+                }}
+                title="Redo perubahan (Ctrl/Cmd + Shift + Z)"
+                aria-label="Redo perubahan jadwal"
+                className="inline-flex h-7 items-center gap-1 px-2 text-[11.5px] font-semibold text-ink-secondary transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-              </span>
-            )}
-            {syncStatus === "ERROR" && (
-              <div className="inline-flex items-center gap-1.5">
-                <span
-                  role="alert"
-                  title={syncError ?? "Gagal menyimpan perubahan"}
-                  aria-label={syncError ?? "Gagal menyimpan perubahan"}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-status-danger-border bg-status-danger-bg text-status-danger-text"
-                >
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void retrySync()}
-                  title="Coba sinkronkan ulang ke Supabase"
-                  className="inline-flex h-7 items-center gap-1 rounded-md border border-status-danger-border bg-card px-2 text-[11px] font-semibold text-status-danger-text hover:bg-status-danger-bg"
-                >
-                  <RefreshCw className="h-3 w-3" />
-                  <span>Coba Lagi</span>
-                </button>
-              </div>
-            )}
+                <Redo2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Redo</span>
+              </button>
+            </div>
 
-            {!isReadOnly && (
-              <div
-                className="inline-flex items-center overflow-hidden rounded-md border border-border-subtle bg-card"
-                role="group"
-                aria-label="Riwayat edit jadwal"
-              >
-                <button
-                  type="button"
-                  disabled={!canUndo}
-                  onClick={() => {
-                    setPickerState(null);
-                    undo();
-                  }}
-                  title="Undo perubahan terakhir (Ctrl/Cmd + Z)"
-                  aria-label="Undo perubahan jadwal"
-                  className="inline-flex h-7 items-center gap-1 px-2 text-[11.5px] font-semibold text-ink-secondary transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Undo2 className="h-3.5 w-3.5" />
-                </button>
-                <span aria-hidden="true" className="h-4 w-px bg-border-subtle" />
-                <button
-                  type="button"
-                  disabled={!canRedo}
-                  onClick={() => {
-                    setPickerState(null);
-                    redo();
-                  }}
-                  title="Redo perubahan (Ctrl/Cmd + Shift + Z)"
-                  aria-label="Redo perubahan jadwal"
-                  className="inline-flex h-7 items-center gap-1 px-2 text-[11.5px] font-semibold text-ink-secondary transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Redo2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-          </div>
-
-          {!isReadOnly && (
             <div className="hidden items-center gap-1.5 font-mono text-[11px] text-ink-muted md:flex">
               <span>↑↓←→</span>
               <span>·</span>
@@ -779,8 +729,8 @@ export function ScheduleMatrix({
               <span>·</span>
               <span>Ctrl+Z / Shift+Z</span>
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Sticky 0px-height anchor for floating day headers synced with horizontal scroll */}
         <div
@@ -838,7 +788,7 @@ export function ScheduleMatrix({
         <div
           ref={tableScrollRef}
           onScroll={handleTableHorizontalScroll}
-          className="overflow-x-auto rounded-b-xl"
+          className={`overflow-x-auto ${isReadOnly ? "rounded-xl" : "rounded-b-xl"}`}
         >
           <table className="w-full min-w-[980px] border-collapse text-left">
             <thead>

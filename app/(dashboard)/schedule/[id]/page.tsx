@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowLeft, CalendarRange } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { addDaysISO, getMonthDateRange } from "@/lib/date-utils";
+import { addDaysISO, getMonthDateRange, getTodayWIBISO } from "@/lib/date-utils";
 import { ScheduleDetailHeader } from "@/components/schedule/ScheduleDetailHeader";
 import { ScheduleMatrix } from "@/components/schedule/ScheduleMatrix";
 import { ShiftRequestsPanel } from "@/components/schedule/ShiftRequestsPanel";
@@ -57,6 +57,8 @@ async function ScheduleDetailContent({
   }
 
   const schedule = scheduleRes.data;
+  const todayWIB = getTodayWIBISO();
+  const isCurrentOrUpcomingWeek = schedule.end_date >= todayWIB;
   const prevMondayDate = addDaysISO(schedule.start_date, -7);
   const prevSundayDate = addDaysISO(schedule.start_date, -1);
   const monthRange = getMonthDateRange(schedule.start_date.slice(0, 7));
@@ -109,15 +111,17 @@ async function ScheduleDetailContent({
       .select("id")
       .eq("start_date", prevMondayDate)
       .maybeSingle(),
-    supabase
-      .from("shift_requests")
-      .select(
-        "id, employee_id, request_type, target_date, target_employee_id, reason, status, created_at, updated_at"
-      )
-      .eq("status", "PENDING")
-      .gte("target_date", schedule.start_date)
-      .lte("target_date", schedule.end_date)
-      .order("created_at", { ascending: true }),
+    isCurrentOrUpcomingWeek
+      ? supabase
+          .from("shift_requests")
+          .select(
+            "id, employee_id, request_type, target_date, target_employee_id, reason, status, created_at, updated_at"
+          )
+          .eq("status", "PENDING")
+          .gte("target_date", schedule.start_date)
+          .lte("target_date", schedule.end_date)
+          .order("created_at", { ascending: true })
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
   const monthlyBakingCounts: Record<string, number> = {};
@@ -154,11 +158,13 @@ async function ScheduleDetailContent({
         status={schedule.status}
       />
 
-      <ShiftRequestsPanel
-        initialStatus={schedule.status}
-        employees={employeesRes.data ?? []}
-        initialRequests={shiftRequestsRes.data ?? []}
-      />
+      {isCurrentOrUpcomingWeek && (
+        <ShiftRequestsPanel
+          initialStatus={schedule.status}
+          employees={employeesRes.data ?? []}
+          initialRequests={shiftRequestsRes.data ?? []}
+        />
+      )}
 
       <ScheduleMatrix
         schedule={schedule}

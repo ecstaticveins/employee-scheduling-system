@@ -223,7 +223,8 @@ function ExportScheduleModal({ onClose }: { onClose: () => void }) {
                 </>
               ) : (
                 <>
-                  Format ringkas hanya nama karyawan, hari/tanggal, &amp; shift (
+                  Format ringkas hanya nama karyawan, baking Cafe, hari/tanggal,
+                  &amp; shift (
                   <span className="font-mono font-semibold text-ink">
                     1200px
                   </span>

@@ -22,6 +22,36 @@ export type WorkloadFairnessStatus =
   | "TERLALU_BANYAK_HP"
   | "MINIM_HP";
 
+export interface ClopeningDetail {
+  prevDate: string; // 'YYYY-MM-DD'
+  prevShiftCode: string;
+  date: string; // 'YYYY-MM-DD'
+  shiftCode: string;
+}
+
+export interface WorkStreakDetail {
+  startDate: string; // 'YYYY-MM-DD'
+  endDate: string; // 'YYYY-MM-DD'
+  days: number;
+  severity: "PERLU_PERHATIAN" | "RAWAN_LELAH";
+}
+
+export interface WeekendOffDateItem {
+  date: string; // 'YYYY-MM-DD'
+  dayOfWeek: number; // 5 = Jumat, 6 = Sabtu, 7 = Minggu
+}
+
+export interface WeekendOffTakerItem {
+  id: string;
+  name: string;
+  divisionName: string;
+  totalWeekendOff: number;
+  sundayOffCount: number;
+  saturdayOffCount: number;
+  fridayOffCount: number;
+  dates: WeekendOffDateItem[];
+}
+
 export interface EmployeeMonthlyAnalytics {
   employeeId: string;
   name: string;
@@ -46,12 +76,16 @@ export interface EmployeeMonthlyAnalytics {
   fairnessScore: number;
   workloadFairnessStatus: WorkloadFairnessStatus;
   weekendOffCount: number;
+  sundayOffCount: number;
+  weekendOffDates: WeekendOffDateItem[];
   weekendOffDiff: number;
   weekendFairnessStatus: WeekendFairnessStatus;
   clopeningCount: number;
+  clopeningEvents: ClopeningDetail[];
   maxWorkStreak: number;
   streakAttentionEvents: number; // Stretches peaking at 7 days (Perlu Perhatian)
   streakAlertEvents: number; // Stretches reaching >= 8 days (Rawan Lelah)
+  workStreakEvents: WorkStreakDetail[];
   fatigueStatus: FatigueStatus;
   hasFatigueAlert: boolean;
   bakingCount: number;
@@ -88,6 +122,9 @@ export interface MonthlyAnalyticsSummary {
   teamAverageWeekendOff: number;
   lowestWeekendOffCount: number;
   lowestWeekendOffEmployees: { id: string; name: string; count: number }[];
+  totalWeekendOffInstances: number;
+  totalSundayOffInstances: number;
+  weekendOffTakers: WeekendOffTakerItem[];
 }
 
 export interface MonthlyAnalyticsReport {
@@ -218,7 +255,10 @@ export function computeMonthlyAnalytics(params: {
     let estimatedHours = 0;
     const bkoBranches: Record<string, number> = {};
     let weekendOffCount = 0;
+    let sundayOffCount = 0;
+    const weekendOffDates: WeekendOffDateItem[] = [];
     let clopeningCount = 0;
+    const clopeningEvents: ClopeningDetail[] = [];
 
     // 1. Shift distribution, hours & weekend off
     for (const [date, entry] of empDateMap.entries()) {
@@ -227,8 +267,13 @@ export function computeMonthlyAnalytics(params: {
 
       if (code === "OFF") {
         totalOff += 1;
-        if (getISODayOfWeek(date) >= 5) {
+        const isoDay = getISODayOfWeek(date);
+        if (isoDay >= 5) {
           weekendOffCount += 1;
+          weekendOffDates.push({ date, dayOfWeek: isoDay });
+          if (isoDay === 7) {
+            sundayOffCount += 1;
+          }
         }
         continue;
       }
@@ -263,14 +308,19 @@ export function computeMonthlyAnalytics(params: {
       }
     }
 
+    weekendOffDates.sort((a, b) => a.date.localeCompare(b.date));
+
     // 2. Clopening detection across consecutive calendar days including cross-month (e.g. Nov 30 -> Dec 1)
     for (const date of calendarDates) {
       const prevDate = addDaysISO(date, -1);
 
-      const prevCode = normalizeCode(
-        empContextDateMap.get(prevDate)?.shiftCode
-      );
-      const currCode = normalizeCode(empDateMap.get(date)?.shiftCode);
+      const prevRawCode = (
+        empContextDateMap.get(prevDate)?.shiftCode ?? ""
+      ).trim();
+      const currRawCode = (empDateMap.get(date)?.shiftCode ?? "").trim();
+
+      const prevCode = normalizeCode(prevRawCode);
+      const currCode = normalizeCode(currRawCode);
 
       const isPrevClosing = prevCode === "S" || prevCode === "HP/S";
       const isCurrMorning =
@@ -278,6 +328,12 @@ export function computeMonthlyAnalytics(params: {
 
       if (isPrevClosing && isCurrMorning) {
         clopeningCount += 1;
+        clopeningEvents.push({
+          prevDate,
+          prevShiftCode: prevRawCode || prevCode,
+          date,
+          shiftCode: currRawCode || currCode,
+        });
       }
     }
 
@@ -286,20 +342,29 @@ export function computeMonthlyAnalytics(params: {
     //    - 7 days peak: Perlu Perhatian (streakAttentionEvents)
     //    - >= 8 days: Rawan Lelah (streakAlertEvents)
     let currentStreak = 0;
+    let currentStreakStartDate: string | null = null;
+    let lastWorkingDate: string | null = null;
     for (const prevDate of lookbackDates) {
       const prevCode = normalizeCode(
         empContextDateMap.get(prevDate)?.shiftCode
       );
       if (isWorkingShiftCode(prevCode)) {
+        if (currentStreak === 0) {
+          currentStreakStartDate = prevDate;
+        }
         currentStreak += 1;
+        lastWorkingDate = prevDate;
       } else {
         currentStreak = 0;
+        currentStreakStartDate = null;
+        lastWorkingDate = null;
       }
     }
 
     let maxWorkStreak = 0;
     let streakAttentionEvents = 0;
     let streakAlertEvents = 0;
+    const workStreakEvents: WorkStreakDetail[] = [];
     let hasWorkingDayInMonthStretch = false;
     let stretchPeak = currentStreak;
 
@@ -307,15 +372,35 @@ export function computeMonthlyAnalytics(params: {
       if (!hasWorkingDayInMonthStretch) return;
       if (stretchPeak >= 8) {
         streakAlertEvents += 1;
+        if (currentStreakStartDate && lastWorkingDate) {
+          workStreakEvents.push({
+            startDate: currentStreakStartDate,
+            endDate: lastWorkingDate,
+            days: stretchPeak,
+            severity: "RAWAN_LELAH",
+          });
+        }
       } else if (stretchPeak === 7) {
         streakAttentionEvents += 1;
+        if (currentStreakStartDate && lastWorkingDate) {
+          workStreakEvents.push({
+            startDate: currentStreakStartDate,
+            endDate: lastWorkingDate,
+            days: stretchPeak,
+            severity: "PERLU_PERHATIAN",
+          });
+        }
       }
     };
 
     for (const date of calendarDates) {
       const code = normalizeCode(empDateMap.get(date)?.shiftCode);
       if (isWorkingShiftCode(code)) {
+        if (currentStreak === 0) {
+          currentStreakStartDate = date;
+        }
         currentStreak += 1;
+        lastWorkingDate = date;
         hasWorkingDayInMonthStretch = true;
         stretchPeak = currentStreak;
         if (currentStreak > maxWorkStreak) {
@@ -324,6 +409,8 @@ export function computeMonthlyAnalytics(params: {
       } else {
         finalizeMonthStretch();
         currentStreak = 0;
+        currentStreakStartDate = null;
+        lastWorkingDate = null;
         stretchPeak = 0;
         hasWorkingDayInMonthStretch = false;
       }
@@ -363,10 +450,14 @@ export function computeMonthlyAnalytics(params: {
       bkoBranches,
       estimatedHours: round1(estimatedHours),
       weekendOffCount,
+      sundayOffCount,
+      weekendOffDates,
       clopeningCount,
+      clopeningEvents,
       maxWorkStreak,
       streakAttentionEvents,
       streakAlertEvents,
+      workStreakEvents,
       fatigueStatus,
       hasFatigueAlert: fatigueStatus === "RAWAN_LELAH",
       bakingCount: bakingCounts.get(employee.id) ?? 0,
@@ -586,6 +677,45 @@ export function computeMonthlyAnalytics(params: {
           }))
       : [];
 
+  const weekendOffTakers: WeekendOffTakerItem[] = employeeAnalytics
+    .filter((e) => e.weekendOffCount > 0)
+    .map((e) => {
+      const sundayOffCount = e.weekendOffDates.filter(
+        (d) => d.dayOfWeek === 7
+      ).length;
+      const saturdayOffCount = e.weekendOffDates.filter(
+        (d) => d.dayOfWeek === 6
+      ).length;
+      const fridayOffCount = e.weekendOffDates.filter(
+        (d) => d.dayOfWeek === 5
+      ).length;
+      return {
+        id: e.employeeId,
+        name: e.name,
+        divisionName: e.divisionName,
+        totalWeekendOff: e.weekendOffCount,
+        sundayOffCount,
+        saturdayOffCount,
+        fridayOffCount,
+        dates: e.weekendOffDates,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.sundayOffCount - a.sundayOffCount ||
+        b.totalWeekendOff - a.totalWeekendOff ||
+        a.name.localeCompare(b.name)
+    );
+
+  const totalWeekendOffInstances = weekendOffTakers.reduce(
+    (sum, item) => sum + item.totalWeekendOff,
+    0
+  );
+  const totalSundayOffInstances = weekendOffTakers.reduce(
+    (sum, item) => sum + item.sundayOffCount,
+    0
+  );
+
   // 6. Cafe BAKING Rotation
   const bakingRotation: BakingRotationItem[] = employeeAnalytics
     .filter((e) => normalizeCode(e.divisionName) === "CAFE")
@@ -628,6 +758,9 @@ export function computeMonthlyAnalytics(params: {
       teamAverageWeekendOff,
       lowestWeekendOffCount,
       lowestWeekendOffEmployees,
+      totalWeekendOffInstances,
+      totalSundayOffInstances,
+      weekendOffTakers,
     },
     bakingRotation,
     maxBakingCount,

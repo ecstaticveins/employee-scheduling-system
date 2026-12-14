@@ -1,24 +1,30 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
   AlertTriangle,
   Building2,
   CalendarCheck2,
+  ChevronRight,
   Coffee,
   Loader2,
   Scale,
   ShieldCheck,
   Sun,
+  X,
 } from "lucide-react";
 import {
   computeMonthlyAnalytics,
   type DailyTaskInput,
   type WorkloadFairnessStatus,
 } from "@/lib/analytics-engine";
-import { formatIndonesianMonthLabel } from "@/lib/date-utils";
+import {
+  formatIndonesianMonthLabel,
+  formatIndonesianShortDate,
+  getIndonesianDayName,
+} from "@/lib/date-utils";
 import type {
   ScheduleEmployee,
   ScheduleEntryInput,
@@ -80,7 +86,21 @@ export function MonthlyAnalyticsDashboard({
   const router = useRouter();
   const [selectedDivision, setSelectedDivision] =
     useState<string>(ALL_DIVISIONS_KEY);
+  const [isFatigueModalOpen, setIsFatigueModalOpen] = useState(false);
+  const [isWeekendModalOpen, setIsWeekendModalOpen] = useState(false);
   const [isNavigating, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!isFatigueModalOpen && !isWeekendModalOpen) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setIsFatigueModalOpen(false);
+        setIsWeekendModalOpen(false);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isFatigueModalOpen, isWeekendModalOpen]);
 
   const sortedDivisionNames = useMemo(
     () =>
@@ -149,6 +169,32 @@ export function MonthlyAnalyticsDashboard({
   const hasAnyShiftData =
     summary.totalWorkingDays + summary.totalOffDays > 0;
   const monthLabel = formatIndonesianMonthLabel(selectedMonth);
+
+  const fatigueEmployees = useMemo(
+    () =>
+      report.employees
+        .filter(
+          (emp) =>
+            emp.clopeningEvents.length > 0 || emp.workStreakEvents.length > 0
+        )
+        .sort((a, b) => {
+          const rank = (s: typeof a.fatigueStatus) =>
+            s === "RAWAN_LELAH" ? 2 : s === "PERLU_PERHATIAN" ? 1 : 0;
+          return (
+            rank(b.fatigueStatus) - rank(a.fatigueStatus) ||
+            b.clopeningCount - a.clopeningCount ||
+            b.maxWorkStreak - a.maxWorkStreak ||
+            a.name.localeCompare(b.name)
+          );
+        }),
+    [report.employees]
+  );
+
+  function formatShortDayChip(dayOfWeek: number): string {
+    if (dayOfWeek === 7) return "Min";
+    if (dayOfWeek === 6) return "Sab";
+    return "Jum";
+  }
 
   return (
     <div className="min-w-0 space-y-5">
@@ -332,99 +378,129 @@ export function MonthlyAnalyticsDashboard({
           </div>
         </div>
 
-        {/* KPI 4: Total Peringatan Kelelahan */}
-        <div
-          className="rounded-xl border border-border-subtle bg-card p-4"
+        {/* KPI 4: Total Peringatan Kelelahan (Clickable Modal Trigger) */}
+        <button
+          type="button"
+          onClick={() => setIsFatigueModalOpen(true)}
+          className="group flex w-full flex-col justify-between rounded-xl border border-border-subtle bg-card p-4 text-left transition-colors hover:border-brand/40 hover:bg-sunken/30 focus:outline-none focus:ring-2 focus:ring-brand/25"
           style={{ boxShadow: "var(--shadow-card)" }}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] font-semibold text-ink-secondary">
-              Peringatan Kelelahan
-            </span>
-            <span
-              className={`flex h-8 w-8 items-center justify-center rounded-lg ${
-                summary.totalFatigueAlerts > 0
-                  ? "bg-status-danger-bg text-status-danger-text"
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-semibold text-ink-secondary">
+                Peringatan Kelelahan
+              </span>
+              <span
+                className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+                  summary.totalFatigueAlerts > 0
+                    ? "bg-status-danger-bg text-status-danger-text"
+                    : summary.totalStreakAttentionEvents > 0
+                      ? "bg-status-warn-bg text-status-warn-text"
+                      : "bg-status-success-bg text-status-success-text"
+                }`}
+              >
+                {summary.totalFatigueAlerts > 0 ||
+                summary.totalStreakAttentionEvents > 0 ? (
+                  <AlertTriangle className="h-4 w-4" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4" />
+                )}
+              </span>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span
+                className={`font-mono text-[24px] font-bold tracking-tight tabular-nums ${
+                  summary.totalFatigueAlerts > 0
+                    ? "text-status-danger-text"
+                    : summary.totalStreakAttentionEvents > 0
+                      ? "text-status-warn-text"
+                      : "text-status-success-text"
+                }`}
+              >
+                {summary.totalFatigueAlerts}
+              </span>
+              <span className="text-[12.5px] font-medium text-ink-secondary">
+                {summary.totalFatigueAlerts > 0
+                  ? "rawan lelah"
                   : summary.totalStreakAttentionEvents > 0
-                    ? "bg-status-warn-bg text-status-warn-text"
-                    : "bg-status-success-bg text-status-success-text"
-              }`}
-            >
-              {summary.totalFatigueAlerts > 0 ||
-              summary.totalStreakAttentionEvents > 0 ? (
-                <AlertTriangle className="h-4 w-4" />
-              ) : (
-                <ShieldCheck className="h-4 w-4" />
-              )}
+                    ? "rawan · waspada 7h"
+                    : "aman"}
+              </span>
+            </div>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <p className="truncate font-mono text-[11px] text-ink-secondary tabular-nums">
+              {summary.totalClopeningAlerts} clop · {summary.totalStreakAlerts}{" "}
+              ≥8h
+              {summary.totalStreakAttentionEvents > 0
+                ? ` · ${summary.totalStreakAttentionEvents} 7h`
+                : ""}
+            </p>
+            <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-brand group-hover:underline">
+              <span>Detail</span>
+              <ChevronRight className="h-3 w-3" />
             </span>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span
-              className={`font-mono text-[24px] font-bold tracking-tight tabular-nums ${
-                summary.totalFatigueAlerts > 0
-                  ? "text-status-danger-text"
-                  : summary.totalStreakAttentionEvents > 0
-                    ? "text-status-warn-text"
-                    : "text-status-success-text"
-              }`}
-            >
-              {summary.totalFatigueAlerts}
-            </span>
-            <span className="text-[12.5px] font-medium text-ink-secondary">
-              {summary.totalFatigueAlerts > 0
-                ? "rawan lelah"
-                : summary.totalStreakAttentionEvents > 0
-                  ? "rawan · waspada 7 hari"
-                  : "aman"}
-            </span>
-          </div>
-          <p className="mt-3 font-mono text-[11.5px] text-ink-secondary tabular-nums">
-            {summary.totalClopeningAlerts} clopening ·{" "}
-            {summary.totalStreakAlerts} streak ≥8h
-            {summary.totalStreakAttentionEvents > 0
-              ? ` · ${summary.totalStreakAttentionEvents} streak 7h`
-              : ""}
-          </p>
-        </div>
+        </button>
 
-        {/* KPI 4: Weekend Off Terendah */}
-        <div
-          className="rounded-xl border border-border-subtle bg-card p-4"
+        {/* KPI 5: Pengambil Off Weekend (Fokus Libur Akhir Pekan / Minggu) */}
+        <button
+          type="button"
+          onClick={() => setIsWeekendModalOpen(true)}
+          className="group flex w-full flex-col justify-between rounded-xl border border-border-subtle bg-card p-4 text-left transition-colors hover:border-brand/40 hover:bg-sunken/30 focus:outline-none focus:ring-2 focus:ring-brand/25"
           style={{ boxShadow: "var(--shadow-card)" }}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] font-semibold text-ink-secondary">
-              Weekend Off Terendah
-            </span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-status-amber-bg text-status-amber-text">
-              <Sun className="h-4 w-4" />
-            </span>
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-semibold text-ink-secondary">
+                Ambil Off Weekend
+              </span>
+              <span
+                className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+                  summary.totalSundayOffInstances > 0
+                    ? "bg-status-danger-bg text-status-danger-text"
+                    : summary.weekendOffTakers.length > 0
+                      ? "bg-status-amber-bg text-status-amber-text"
+                      : "bg-status-success-bg text-status-success-text"
+                }`}
+              >
+                <Sun className="h-4 w-4" />
+              </span>
+            </div>
+            <div className="mt-2 flex flex-wrap items-baseline gap-2">
+              <span className="font-mono text-[24px] font-bold tracking-tight text-ink tabular-nums">
+                {summary.weekendOffTakers.length}
+              </span>
+              <span className="text-[12px] font-medium text-ink-secondary">
+                kru ({summary.totalWeekendOffInstances}x Jum–Min)
+              </span>
+            </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-[24px] font-bold tracking-tight text-ink tabular-nums">
-              {summary.lowestWeekendOffCount}x
-            </span>
-            <span className="font-mono text-[11.5px] text-ink-muted tabular-nums">
-              (rata-rata {summary.teamAverageWeekendOff}x)
-            </span>
-          </div>
-          <p className="mt-3 truncate text-[12px] font-medium text-ink-secondary">
-            {summary.lowestWeekendOffEmployees.length === 0
-              ? "Belum ada data kru"
-              : !hasAnyShiftData
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <p className="truncate text-[11.5px] font-medium text-ink-secondary">
+              {!hasAnyShiftData
                 ? "Belum ada shift tercatat bulan ini"
-                : summary.lowestWeekendOffEmployees.length > 3
-                  ? `${summary.lowestWeekendOffEmployees
-                      .slice(0, 3)
-                      .map((e) => e.name)
-                      .join(", ")} +${
-                      summary.lowestWeekendOffEmployees.length - 3
-                    } lainnya`
-                  : summary.lowestWeekendOffEmployees
-                      .map((e) => e.name)
-                      .join(", ")}
-          </p>
-        </div>
+                : summary.weekendOffTakers.length === 0
+                  ? "Tidak ada kru off akhir pekan"
+                  : summary.weekendOffTakers
+                      .slice(0, 2)
+                      .map(
+                        (t) =>
+                          `${t.name}${
+                            t.sundayOffCount > 0 ? " (Min)" : ""
+                          }`
+                      )
+                      .join(", ") +
+                    (summary.weekendOffTakers.length > 2
+                      ? ` +${summary.weekendOffTakers.length - 2}`
+                      : "")}
+            </p>
+            <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-brand group-hover:underline">
+              <span>Detail</span>
+              <ChevronRight className="h-3 w-3" />
+            </span>
+          </div>
+        </button>
       </div>
 
       {/* Empty Notice if month has no scheduled shifts yet */}
@@ -485,8 +561,6 @@ export function MonthlyAnalyticsDashboard({
                 const hasClopeningAlert = emp.clopeningCount > 0;
                 const hasHighStreakAlert = emp.maxWorkStreak >= 8;
                 const hasStreakAttention = emp.maxWorkStreak === 7;
-                const isLowWeekendOff =
-                  hasAnyShiftData && emp.weekendFairnessStatus === "BELOW_AVG";
                 const fairnessMeta = getFairnessBadgeMeta(
                   emp.workloadFairnessStatus
                 );
@@ -579,31 +653,20 @@ export function MonthlyAnalyticsDashboard({
                     </td>
 
                     <td className="px-3 py-2.5 text-right font-mono text-[12.5px] tabular-nums">
-                      <div className="inline-flex items-center justify-end gap-1.5">
+                      {emp.weekendOffCount === 0 ? (
+                        <span className="text-ink-muted">0</span>
+                      ) : emp.sundayOffCount > 0 ? (
                         <span
-                          className={
-                            isLowWeekendOff
-                              ? "rounded bg-status-warn-bg px-1.5 py-0.5 font-bold text-status-warn-text"
-                              : "font-semibold text-ink"
-                          }
+                          title={`Mengambil ${emp.sundayOffCount}x off hari Minggu`}
+                          className="inline-flex items-center gap-1 rounded-md bg-status-danger-bg px-2 py-0.5 font-bold text-status-danger-text"
                         >
-                          {emp.weekendOffCount}
+                          {emp.weekendOffCount}x · Min
                         </span>
-                        {hasAnyShiftData && (
-                          <span
-                            className={`text-[10.5px] ${
-                              emp.weekendOffDiff < 0
-                                ? "text-status-danger-text"
-                                : emp.weekendOffDiff > 0
-                                  ? "text-status-success-text"
-                                  : "text-ink-muted"
-                            }`}
-                          >
-                            ({emp.weekendOffDiff > 0 ? "+" : ""}
-                            {emp.weekendOffDiff})
-                          </span>
-                        )}
-                      </div>
+                      ) : (
+                        <span className="inline-flex items-center rounded-md bg-status-amber-bg px-2 py-0.5 font-bold text-status-amber-text">
+                          {emp.weekendOffCount}x
+                        </span>
+                      )}
                     </td>
 
                     <td className="px-3 py-2.5 text-right font-mono text-[12.5px] tabular-nums">
@@ -717,6 +780,268 @@ export function MonthlyAnalyticsDashboard({
           </div>
         )}
       </div>
+
+      {/* Modal Popup: Rincian Peringatan Kelelahan */}
+      {isFatigueModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fatigue-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-3 backdrop-blur-[1px] sm:p-5"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsFatigueModalOpen(false);
+          }}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-[660px] flex-col overflow-hidden rounded-xl border border-border-subtle bg-card"
+            style={{ boxShadow: "var(--shadow-overlay)" }}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-5 py-4">
+              <div>
+                <h2
+                  id="fatigue-modal-title"
+                  className="text-[16px] font-bold text-ink"
+                >
+                  Rincian Peringatan Kelelahan — {monthLabel}
+                </h2>
+                <p className="mt-0.5 text-[12px] text-ink-secondary">
+                  Daftar kru dengan indikasi{" "}
+                  <strong>Clopening (S → P/HP)</strong> atau kerja beruntun{" "}
+                  <strong>≥ 7 hari tanpa OFF</strong> (termasuk lintas batas
+                  bulan).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsFatigueModalOpen(false)}
+                aria-label="Tutup rincian kelelahan"
+                className="rounded-lg p-1.5 text-ink-muted hover:bg-sunken hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-sunken/50 px-5 py-2.5 text-[11.5px] font-semibold">
+              <span className="inline-flex items-center rounded-md bg-status-danger-bg px-2 py-0.5 font-mono text-status-danger-text">
+                {summary.totalClopeningAlerts} Clopening
+              </span>
+              <span className="inline-flex items-center rounded-md bg-status-danger-bg px-2 py-0.5 font-mono text-status-danger-text">
+                {summary.totalStreakAlerts} Streak ≥8 Hari (Rawan)
+              </span>
+              <span className="inline-flex items-center rounded-md bg-status-warn-bg px-2 py-0.5 font-mono text-status-warn-text">
+                {summary.totalStreakAttentionEvents} Streak 7 Hari (Waspada)
+              </span>
+            </div>
+
+            <div className="flex-1 space-y-2.5 overflow-y-auto p-4 sm:p-5">
+              {fatigueEmployees.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-status-success-border bg-status-success-bg/60 p-6 text-center">
+                  <ShieldCheck className="h-7 w-7 text-status-success-text" />
+                  <p className="text-[13px] font-semibold text-status-success-text">
+                    Tidak ada kru yang mengalami kelelahan pada periode{" "}
+                    {monthLabel}.
+                  </p>
+                  <p className="text-[12px] text-ink-secondary">
+                    Tidak ditemukan transisi clopening maupun kerja beruntun ≥ 7
+                    hari.
+                  </p>
+                </div>
+              ) : (
+                fatigueEmployees.map((emp) => (
+                  <div
+                    key={emp.employeeId}
+                    className="rounded-xl border border-border-subtle bg-canvas/50 p-3.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[13.5px] font-bold text-ink">
+                          {emp.name}
+                        </div>
+                        <div className="text-[11.5px] text-ink-secondary">
+                          {emp.divisionName} · {emp.jobdesk}
+                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+                          emp.fatigueStatus === "RAWAN_LELAH"
+                            ? "border-status-danger-border bg-status-danger-bg text-status-danger-text"
+                            : "border-status-warn-text/25 bg-status-warn-bg text-status-warn-text"
+                        }`}
+                      >
+                        {emp.fatigueStatus === "RAWAN_LELAH"
+                          ? "Rawan Lelah"
+                          : "Perlu Perhatian (7h)"}
+                      </span>
+                    </div>
+
+                    <ul className="mt-2.5 space-y-1.5 border-t border-border-subtle pt-2.5 text-[12px]">
+                      {emp.workStreakEvents.map((streak, idx) => (
+                        <li
+                          key={`${emp.employeeId}-streak-${idx}`}
+                          className="flex items-start gap-2"
+                        >
+                          <span
+                            className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${
+                              streak.severity === "RAWAN_LELAH"
+                                ? "bg-status-danger-text"
+                                : "bg-status-warn-text"
+                            }`}
+                          />
+                          <span className="text-ink">
+                            Kerja beruntun{" "}
+                            <strong
+                              className={
+                                streak.severity === "RAWAN_LELAH"
+                                  ? "text-status-danger-text"
+                                  : "text-status-warn-text"
+                              }
+                            >
+                              {streak.days} hari tanpa OFF
+                            </strong>{" "}
+                            <span className="font-mono text-[11.5px] text-ink-secondary">
+                              ({formatIndonesianShortDate(streak.startDate)} –{" "}
+                              {formatIndonesianShortDate(streak.endDate)})
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+
+                      {emp.clopeningEvents.map((clop, idx) => (
+                        <li
+                          key={`${emp.employeeId}-clop-${idx}`}
+                          className="flex items-start gap-2"
+                        >
+                          <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-status-danger-text" />
+                          <span className="text-ink">
+                            <strong className="text-status-danger-text">
+                              Clopening
+                            </strong>
+                            :{" "}
+                            <span className="font-mono text-[11.5px] text-ink-secondary">
+                              {getIndonesianDayName(clop.prevDate)},{" "}
+                              {formatIndonesianShortDate(clop.prevDate)} (
+                              {clop.prevShiftCode}) →{" "}
+                              {getIndonesianDayName(clop.date)},{" "}
+                              {formatIndonesianShortDate(clop.date)} (
+                              {clop.shiftCode})
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Popup: Daftar Pengambil Off Akhir Pekan */}
+      {isWeekendModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="weekend-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-3 backdrop-blur-[1px] sm:p-5"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsWeekendModalOpen(false);
+          }}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-[580px] flex-col overflow-hidden rounded-xl border border-border-subtle bg-card"
+            style={{ boxShadow: "var(--shadow-overlay)" }}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-5 py-4">
+              <div>
+                <h2
+                  id="weekend-modal-title"
+                  className="text-[16px] font-bold text-ink"
+                >
+                  Pengambil Off Akhir Pekan — {monthLabel}
+                </h2>
+                <p className="mt-0.5 text-[12px] text-ink-secondary">
+                  Kru yang mengambil jatah <strong>OFF</strong> pada hari Jumat,
+                  Sabtu, atau Minggu (diurutkan dari pengambil OFF Minggu).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsWeekendModalOpen(false)}
+                aria-label="Tutup rincian off akhir pekan"
+                className="rounded-lg p-1.5 text-ink-muted hover:bg-sunken hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-sunken/50 px-5 py-2.5 text-[11.5px] font-semibold">
+              <span className="inline-flex items-center rounded-md bg-card px-2 py-0.5 font-mono text-ink border border-border-subtle">
+                {summary.weekendOffTakers.length} Kru
+              </span>
+              <span className="inline-flex items-center rounded-md bg-status-danger-bg px-2 py-0.5 font-mono text-status-danger-text">
+                {summary.totalSundayOffInstances}x Off Minggu
+              </span>
+              <span className="inline-flex items-center rounded-md bg-status-amber-bg px-2 py-0.5 font-mono text-status-amber-text">
+                {summary.totalWeekendOffInstances} Total Jum–Min
+              </span>
+            </div>
+
+            <div className="flex-1 space-y-2.5 overflow-y-auto p-4 sm:p-5">
+              {summary.weekendOffTakers.length === 0 ? (
+                <div className="rounded-xl border border-border-subtle bg-canvas/50 p-6 text-center text-[13px] text-ink-secondary">
+                  Belum ada kru yang mengambil jatah OFF pada hari Jumat, Sabtu,
+                  atau Minggu di bulan {monthLabel}.
+                </div>
+              ) : (
+                summary.weekendOffTakers.map((taker) => (
+                  <div
+                    key={taker.id}
+                    className="rounded-xl border border-border-subtle bg-canvas/50 p-3.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[13.5px] font-bold text-ink">
+                          {taker.name}
+                        </div>
+                        <div className="text-[11.5px] text-ink-secondary">
+                          {taker.divisionName}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {taker.sundayOffCount > 0 && (
+                          <span className="inline-flex items-center rounded-md border border-status-danger-border bg-status-danger-bg px-2 py-0.5 font-mono text-[11px] font-bold text-status-danger-text">
+                            Minggu: {taker.sundayOffCount}x
+                          </span>
+                        )}
+                        <span className="inline-flex items-center rounded-md border border-border-subtle bg-card px-2 py-0.5 font-mono text-[11px] font-bold text-ink">
+                          Total: {taker.totalWeekendOff}x
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-border-subtle pt-2.5">
+                      {taker.dates.map((item) => (
+                        <span
+                          key={item.date}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                            item.dayOfWeek === 7
+                              ? "border-status-danger-border bg-status-danger-bg text-status-danger-text"
+                              : "border-status-amber-text/20 bg-status-amber-bg text-status-amber-text"
+                          }`}
+                        >
+                          <span>{formatShortDayChip(item.dayOfWeek)},</span>
+                          <span>{formatIndonesianShortDate(item.date)}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

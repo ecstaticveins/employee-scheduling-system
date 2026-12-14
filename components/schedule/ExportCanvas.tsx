@@ -356,7 +356,7 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                     >
                       BAKING (CAFE)
                     </th>
-                    {weekDates.map((date) => {
+                    {weekDates.map((date, idx) => {
                       const task = dailyTasks[taskMapKey(date, "BAKING")];
                       const emp = task?.employee_id
                         ? employeeById.get(task.employee_id)
@@ -367,7 +367,10 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                           style={{
                             padding: "6px 4px",
                             textAlign: "center",
-                            borderRight: "1px solid #E2E8F0",
+                            borderRight:
+                              showDetails || idx < weekDates.length - 1
+                                ? "1px solid #E2E8F0"
+                                : "none",
                             fontSize: "11.5px",
                             fontWeight: 600,
                             color: emp ? "#0F172A" : "#94A3B8",
@@ -377,18 +380,20 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                         </td>
                       );
                     })}
-                    <td
-                      style={{
-                        padding: "6px",
-                        textAlign: "center",
-                        fontFamily: "var(--font-jetbrains-mono), monospace",
-                        fontSize: "11px",
-                        color: "#92400E",
-                        fontWeight: 600,
-                      }}
-                    >
-                      PIC Harian
-                    </td>
+                    {showDetails && (
+                      <td
+                        style={{
+                          padding: "6px",
+                          textAlign: "center",
+                          fontFamily: "var(--font-jetbrains-mono), monospace",
+                          fontSize: "11px",
+                          color: "#92400E",
+                          fontWeight: 600,
+                        }}
+                      >
+                        PIC Harian
+                      </td>
+                    )}
                   </tr>
                 );
 
@@ -540,13 +545,11 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                       </tr>
                     );
                   })}
-                  {showDetails &&
-                    division.name.trim().toUpperCase() === "CAFE" &&
-                    bakingRow}
+                  {division.name.trim().toUpperCase() === "CAFE" && bakingRow}
                 </Fragment>
               ))}
 
-                    {showDetails && !hasCafeDivision && bakingRow}
+                    {!hasCafeDivision && bakingRow}
                   </>
                 );
               })()}

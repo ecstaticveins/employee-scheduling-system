@@ -522,7 +522,7 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
             </div>
           </div>
 
-          {showDetails ? (
+          {showDetails && (
             <div
               style={{
                 display: "flex",
@@ -556,44 +556,6 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
               >
                 Format Persetujuan Area Manager
               </span>
-            </div>
-          ) : (
-            <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "10px",
-                borderRadius: "8px",
-                border: "1px solid #CBD5E1",
-                backgroundColor: "#FFFFFF",
-                padding: "5px 10px",
-                fontSize: "11px",
-                fontWeight: 600,
-                color: "#475569",
-              }}
-            >
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "5px",
-                  color: "#B91C1C",
-                }}
-              >
-                <span
-                  style={{
-                    width: "8px",
-                    height: "8px",
-                    borderRadius: "2px",
-                    backgroundColor: "#FEE2E2",
-                    border: "1px solid #FCA5A5",
-                    display: "inline-block",
-                  }}
-                />
-                OFF = Libur
-              </span>
-              <span style={{ color: "#CBD5E1" }}>·</span>
-              <span>XXI {homeBranchCode}</span>
             </div>
           )}
         </div>

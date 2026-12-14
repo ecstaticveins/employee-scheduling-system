@@ -65,7 +65,8 @@ export interface DailyHeadcount {
 export type ScheduleWarningType =
   | "GUIDE_UNDERSTAFFED"
   | "CLOPENING_RISK"
-  | "WEEKEND_OFF";
+  | "WEEKEND_OFF"
+  | "STREAK_RISK";
 
 export interface ScheduleWarning {
   type: ScheduleWarningType;
@@ -79,6 +80,8 @@ export interface ScheduleWarning {
     previousDate?: string;
     previousShift?: string;
     nextShift?: string;
+    streakDays?: number;
+    streakStartDate?: string;
   };
 }
 
@@ -284,6 +287,7 @@ export function getAvailableBakingCrew(params: {
  * - GUIDE_UNDERSTAFFED (< 2 active Guide staff + Cashier P (Guide))
  * - CLOPENING_RISK (S on day D followed by P or HP on day D+1)
  * - WEEKEND_OFF (regular employee scheduled OFF on Friday, Saturday, or Sunday)
+ * - STREAK_RISK (cross-week continuous working days >= streakThreshold without OFF)
  */
 export function validateScheduleWarnings(params: {
   dates: string[];
@@ -291,6 +295,9 @@ export function validateScheduleWarnings(params: {
   entries: ScheduleEntryInput[];
   homeBranchCode?: string;
   previousSundayEntries?: ScheduleEntryInput[];
+  previousWeekEntries?: ScheduleEntryInput[];
+  includeStreakWarnings?: boolean;
+  streakThreshold?: number;
 }): ScheduleWarning[] {
   const {
     dates,
@@ -298,11 +305,18 @@ export function validateScheduleWarnings(params: {
     entries,
     homeBranchCode = "TSM",
     previousSundayEntries = [],
+    previousWeekEntries = [],
+    includeStreakWarnings = true,
+    streakThreshold = 8,
   } = params;
 
   const normalizedHome = normalizeCode(homeBranchCode);
   const activeEmployees = employees.filter((emp) => emp.isActive);
-  const entryMap = buildEntryMap([...previousSundayEntries, ...entries]);
+  const entryMap = buildEntryMap([
+    ...previousSundayEntries,
+    ...previousWeekEntries,
+    ...entries,
+  ]);
   const warnings: ScheduleWarning[] = [];
 
   for (let i = 0; i < dates.length; i++) {
@@ -373,6 +387,78 @@ export function validateScheduleWarnings(params: {
           requiredCount: 2,
         },
       });
+    }
+  }
+
+  // 4. STREAK_RISK: continuous working stretch >= streakThreshold across prevWeek + current week
+  if (includeStreakWarnings && dates.length > 0 && streakThreshold >= 1) {
+    const weekStart = dates[0];
+
+    for (const employee of activeEmployees) {
+      if (employee.isBackup) continue;
+
+      let priorStreak = 0;
+      let streakStartDate = weekStart;
+      for (let offset = 1; offset <= 14; offset += 1) {
+        const checkDate = addDaysISO(weekStart, -offset);
+        const checkCode = normalizeCode(
+          entryMap.get(entryKey(employee.id, checkDate))?.shiftCode
+        );
+        if (!checkCode || checkCode === "OFF" || checkCode === "X") {
+          break;
+        }
+        priorStreak += 1;
+        streakStartDate = checkDate;
+      }
+
+      let currentStreak = priorStreak;
+      let peakStreak = 0;
+      let peakDate = "";
+      let hasActiveWorkInStretch = false;
+      let currentStart = priorStreak > 0 ? streakStartDate : "";
+
+      const flushStretch = () => {
+        if (hasActiveWorkInStretch && peakStreak >= streakThreshold && peakDate) {
+          warnings.push({
+            type: "STREAK_RISK",
+            date: peakDate,
+            employeeId: employee.id,
+            employeeName: employee.name,
+            message: `${employee.name} bekerja ${peakStreak} hari beruntun tanpa OFF (sejak ${getIndonesianDayName(currentStart)}, ${currentStart.slice(8)}/${currentStart.slice(5, 7)} — pertimbangkan beri OFF lebih awal).`,
+            meta: {
+              streakDays: peakStreak,
+              streakStartDate: currentStart,
+            },
+          });
+        }
+      };
+
+      for (const date of dates) {
+        const code = normalizeCode(
+          entryMap.get(entryKey(employee.id, date))?.shiftCode
+        );
+        if (code && code !== "OFF" && code !== "X") {
+          if (!hasActiveWorkInStretch && priorStreak === 0) {
+            currentStart = date;
+          }
+          currentStreak += 1;
+          hasActiveWorkInStretch = true;
+          if (currentStreak >= peakStreak) {
+            peakStreak = currentStreak;
+            peakDate = date;
+          }
+        } else {
+          flushStretch();
+          currentStreak = 0;
+          priorStreak = 0;
+          peakStreak = 0;
+          peakDate = "";
+          hasActiveWorkInStretch = false;
+          currentStart = "";
+        }
+      }
+
+      flushStretch();
     }
   }
 

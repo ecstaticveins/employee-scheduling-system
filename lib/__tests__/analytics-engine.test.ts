@@ -118,7 +118,9 @@ describe("computeMonthlyAnalytics", () => {
     assert.equal(caca.weekendOffCount, 0);
     assert.equal(caca.clopeningCount, 2); // Dec 6 HP/S -> Dec 7 P, and Dec 8 S -> Dec 9 P (Guide)
     assert.equal(caca.maxWorkStreak, 6);
-    assert.equal(caca.streakAlertEvents, 1);
+    assert.equal(caca.streakAttentionEvents, 0);
+    assert.equal(caca.streakAlertEvents, 0); // 6 days is normal; >=8 triggers alert
+    assert.equal(caca.fatigueStatus, "RAWAN_LELAH"); // due to clopeningCount = 2
     assert.equal(caca.weekendFairnessStatus, "BELOW_AVG");
     assert.equal(caca.shortShiftCount, 1); // HP/S
     assert.equal(caca.estimatedHours, 45.5); // 5*8 + 1*5.5
@@ -155,8 +157,9 @@ describe("computeMonthlyAnalytics", () => {
       { branchCode: "RYL", count: 1 },
     ]);
     assert.equal(report.summary.totalClopeningAlerts, 3);
-    assert.equal(report.summary.totalStreakAlerts, 1);
-    assert.equal(report.summary.totalFatigueAlerts, 4);
+    assert.equal(report.summary.totalStreakAttentionEvents, 0);
+    assert.equal(report.summary.totalStreakAlerts, 0);
+    assert.equal(report.summary.totalFatigueAlerts, 3);
     assert.equal(report.summary.teamAverageWeekendOff, 1);
     assert.equal(report.summary.lowestWeekendOffCount, 0);
     assert.deepEqual(report.summary.lowestWeekendOffEmployees, [
@@ -171,18 +174,31 @@ describe("computeMonthlyAnalytics", () => {
     assert.equal(report.totalBakingAssigned, 3);
   });
 
-  it("detects cross-month clopening and work streak >= 6 across month boundary without counting prior-month hours", () => {
+  it("detects cross-month clopening and 2-level work streaks (7d attention vs >=8d alert) across month boundary", () => {
     const entries: ScheduleEntryInput[] = [
-      // CACA: worked Nov 27..30 (4 days, ending Nov 30 S), then Dec 1 P -> clopening + 6-day streak on Dec 2 -> OFF Dec 3
+      // CACA: worked Nov 27..30 (4 days, ending Nov 30 S), then Dec 1..4 (4 days) -> 8 consecutive days + clopening -> OFF Dec 5
       { employeeId: "emp-caca", shiftDate: "2026-11-27", shiftCode: "P", branchCode: "TSM" },
       { employeeId: "emp-caca", shiftDate: "2026-11-28", shiftCode: "M", branchCode: "TSM" },
       { employeeId: "emp-caca", shiftDate: "2026-11-29", shiftCode: "P", branchCode: "TSM" },
       { employeeId: "emp-caca", shiftDate: "2026-11-30", shiftCode: "S", branchCode: "TSM" },
       { employeeId: "emp-caca", shiftDate: "2026-12-01", shiftCode: "P", branchCode: "TSM" },
       { employeeId: "emp-caca", shiftDate: "2026-12-02", shiftCode: "M", branchCode: "TSM" },
-      { employeeId: "emp-caca", shiftDate: "2026-12-03", shiftCode: "OFF", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-03", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-04", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-05", shiftCode: "OFF", branchCode: "TSM" },
 
-      // DIMAS: worked Nov 25..30 (6 days in Nov), then rested Dec 1 OFF -> should NOT trigger December streak alert
+      // LULUK: 7 consecutive working days (Dec 1..7) -> Perlu Perhatian (1 attention, 0 Rawan Lelah alert)
+      { employeeId: "emp-luluk", shiftDate: "2026-12-01", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-luluk", shiftDate: "2026-12-02", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-luluk", shiftDate: "2026-12-03", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-luluk", shiftDate: "2026-12-04", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-luluk", shiftDate: "2026-12-05", shiftCode: "S", branchCode: "TSM" },
+      { employeeId: "emp-luluk", shiftDate: "2026-12-06", shiftCode: "S", branchCode: "TSM" },
+      { employeeId: "emp-luluk", shiftDate: "2026-12-07", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-luluk", shiftDate: "2026-12-08", shiftCode: "OFF", branchCode: "TSM" },
+
+      // DIMAS: worked Nov 24..30 (7 days in Nov), then rested Dec 1 OFF -> should NOT trigger December attention/alert
+      { employeeId: "emp-dimas", shiftDate: "2026-11-24", shiftCode: "P", branchCode: "TSM" },
       { employeeId: "emp-dimas", shiftDate: "2026-11-25", shiftCode: "P", branchCode: "TSM" },
       { employeeId: "emp-dimas", shiftDate: "2026-11-26", shiftCode: "P", branchCode: "TSM" },
       { employeeId: "emp-dimas", shiftDate: "2026-11-27", shiftCode: "M", branchCode: "TSM" },
@@ -201,18 +217,33 @@ describe("computeMonthlyAnalytics", () => {
     });
 
     const caca = report.employees.find((e) => e.employeeId === "emp-caca")!;
-    assert.equal(caca.totalMasuk, 2); // Only Dec 1 & Dec 2
-    assert.equal(caca.estimatedHours, 16); // Prior month excluded from hours
+    assert.equal(caca.totalMasuk, 4); // Only Dec 1..4
+    assert.equal(caca.estimatedHours, 32); // Prior month excluded from hours
     assert.equal(caca.clopeningCount, 1); // Nov 30 S -> Dec 1 P
-    assert.equal(caca.maxWorkStreak, 6); // Nov 27..Dec 2
+    assert.equal(caca.maxWorkStreak, 8); // Nov 27..Dec 4
+    assert.equal(caca.streakAttentionEvents, 0);
     assert.equal(caca.streakAlertEvents, 1);
+    assert.equal(caca.fatigueStatus, "RAWAN_LELAH");
     assert.equal(caca.hasFatigueAlert, true);
+
+    const luluk = report.employees.find((e) => e.employeeId === "emp-luluk")!;
+    assert.equal(luluk.maxWorkStreak, 7);
+    assert.equal(luluk.streakAttentionEvents, 1);
+    assert.equal(luluk.streakAlertEvents, 0);
+    assert.equal(luluk.fatigueStatus, "PERLU_PERHATIAN");
+    assert.equal(luluk.hasFatigueAlert, false);
 
     const dimas = report.employees.find((e) => e.employeeId === "emp-dimas")!;
     assert.equal(dimas.totalMasuk, 1); // Only Dec 2
     assert.equal(dimas.clopeningCount, 0);
     assert.equal(dimas.maxWorkStreak, 1);
+    assert.equal(dimas.streakAttentionEvents, 0);
     assert.equal(dimas.streakAlertEvents, 0);
+    assert.equal(dimas.fatigueStatus, "AMAN");
     assert.equal(dimas.hasFatigueAlert, false);
+
+    assert.equal(report.summary.totalStreakAttentionEvents, 1);
+    assert.equal(report.summary.totalStreakAlerts, 1);
+    assert.equal(report.summary.totalFatigueAlerts, 2); // 1 clopening + 1 >=8d streak
   });
 });

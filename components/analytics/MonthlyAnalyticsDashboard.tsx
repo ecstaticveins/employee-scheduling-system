@@ -332,7 +332,7 @@ export function MonthlyAnalyticsDashboard({
           </div>
         </div>
 
-        {/* KPI 3: Total Peringatan Kelelahan */}
+        {/* KPI 4: Total Peringatan Kelelahan */}
         <div
           className="rounded-xl border border-border-subtle bg-card p-4"
           style={{ boxShadow: "var(--shadow-card)" }}
@@ -345,10 +345,13 @@ export function MonthlyAnalyticsDashboard({
               className={`flex h-8 w-8 items-center justify-center rounded-lg ${
                 summary.totalFatigueAlerts > 0
                   ? "bg-status-danger-bg text-status-danger-text"
-                  : "bg-status-success-bg text-status-success-text"
+                  : summary.totalStreakAttentionEvents > 0
+                    ? "bg-status-warn-bg text-status-warn-text"
+                    : "bg-status-success-bg text-status-success-text"
               }`}
             >
-              {summary.totalFatigueAlerts > 0 ? (
+              {summary.totalFatigueAlerts > 0 ||
+              summary.totalStreakAttentionEvents > 0 ? (
                 <AlertTriangle className="h-4 w-4" />
               ) : (
                 <ShieldCheck className="h-4 w-4" />
@@ -360,18 +363,27 @@ export function MonthlyAnalyticsDashboard({
               className={`font-mono text-[24px] font-bold tracking-tight tabular-nums ${
                 summary.totalFatigueAlerts > 0
                   ? "text-status-danger-text"
-                  : "text-status-success-text"
+                  : summary.totalStreakAttentionEvents > 0
+                    ? "text-status-warn-text"
+                    : "text-status-success-text"
               }`}
             >
               {summary.totalFatigueAlerts}
             </span>
             <span className="text-[12.5px] font-medium text-ink-secondary">
-              {summary.totalFatigueAlerts > 0 ? "potensi kelelahan" : "aman"}
+              {summary.totalFatigueAlerts > 0
+                ? "rawan lelah"
+                : summary.totalStreakAttentionEvents > 0
+                  ? "rawan · waspada 7 hari"
+                  : "aman"}
             </span>
           </div>
           <p className="mt-3 font-mono text-[11.5px] text-ink-secondary tabular-nums">
             {summary.totalClopeningAlerts} clopening ·{" "}
-            {summary.totalStreakAlerts} streak ≥6 hari
+            {summary.totalStreakAlerts} streak ≥8h
+            {summary.totalStreakAttentionEvents > 0
+              ? ` · ${summary.totalStreakAttentionEvents} streak 7h`
+              : ""}
           </p>
         </div>
 
@@ -471,7 +483,8 @@ export function MonthlyAnalyticsDashboard({
             <tbody>
               {report.employees.map((emp) => {
                 const hasClopeningAlert = emp.clopeningCount > 0;
-                const hasStreakAlert = emp.maxWorkStreak >= 6;
+                const hasHighStreakAlert = emp.maxWorkStreak >= 8;
+                const hasStreakAttention = emp.maxWorkStreak === 7;
                 const isLowWeekendOff =
                   hasAnyShiftData && emp.weekendFairnessStatus === "BELOW_AVG";
                 const fairnessMeta = getFairnessBadgeMeta(
@@ -604,8 +617,18 @@ export function MonthlyAnalyticsDashboard({
                     </td>
 
                     <td className="px-3 py-2.5 text-right font-mono text-[12.5px] tabular-nums">
-                      {hasStreakAlert ? (
-                        <span className="inline-flex items-center rounded-md bg-status-warn-bg px-2 py-0.5 font-bold text-status-warn-text">
+                      {hasHighStreakAlert ? (
+                        <span
+                          title="Rawan Lelah: bekerja ≥ 8 hari berturut-turut tanpa OFF"
+                          className="inline-flex items-center rounded-md bg-status-danger-bg px-2 py-0.5 font-bold text-status-danger-text"
+                        >
+                          {emp.maxWorkStreak} hari
+                        </span>
+                      ) : hasStreakAttention ? (
+                        <span
+                          title="Perlu Perhatian: bekerja 7 hari berturut-turut tanpa OFF"
+                          className="inline-flex items-center rounded-md bg-status-warn-bg px-2 py-0.5 font-bold text-status-warn-text"
+                        >
                           {emp.maxWorkStreak} hari
                         </span>
                       ) : (

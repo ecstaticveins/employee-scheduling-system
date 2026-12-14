@@ -301,6 +301,51 @@ describe("validateScheduleWarnings", () => {
       )
     );
   });
+
+  it("detects cross-week STREAK_RISK >= 8 days and respects includeStreakWarnings toggle", () => {
+    // Prev week: CACA worked Tue Dec 1 .. Sun Dec 6 (6 days)
+    const prevWeekEntries: ScheduleEntryInput[] = [
+      { employeeId: "emp-caca", shiftDate: "2026-11-30", shiftCode: "OFF", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-01", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-02", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-03", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-04", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-05", shiftCode: "S", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-06", shiftCode: "M", branchCode: "TSM" },
+    ];
+
+    // Current week: CACA works Mon Dec 7 & Tue Dec 8 (reaching 8 consecutive days), OFF Wed Dec 9
+    const entries: ScheduleEntryInput[] = [
+      { employeeId: "emp-caca", shiftDate: "2026-12-07", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-08", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-09", shiftCode: "OFF", branchCode: "TSM" },
+    ];
+
+    const warningsOn = validateScheduleWarnings({
+      dates: WEEK_DATES,
+      employees: EMPLOYEES,
+      entries,
+      previousWeekEntries: prevWeekEntries,
+      includeStreakWarnings: true,
+    });
+
+    const streakWarn = warningsOn.find(
+      (w) => w.type === "STREAK_RISK" && w.employeeId === "emp-caca"
+    );
+    assert.ok(streakWarn);
+    assert.equal(streakWarn.date, "2026-12-08");
+    assert.equal(streakWarn.meta?.streakDays, 8);
+    assert.equal(streakWarn.meta?.streakStartDate, "2026-12-01");
+
+    const warningsOff = validateScheduleWarnings({
+      dates: WEEK_DATES,
+      employees: EMPLOYEES,
+      entries,
+      previousWeekEntries: prevWeekEntries,
+      includeStreakWarnings: false,
+    });
+    assert.ok(!warningsOff.some((w) => w.type === "STREAK_RISK"));
+  });
 });
 
 describe("generateWeeklyAutoFill", () => {

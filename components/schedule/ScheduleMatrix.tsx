@@ -106,6 +106,7 @@ export function ScheduleMatrix({
   const storePrevSundayEntries = useScheduleStore(
     (s) => s.previousSundayEntries
   );
+  const storePrevWeekEntries = useScheduleStore((s) => s.previousWeekEntries);
   const syncStatus = useScheduleStore((s) => s.syncStatus);
   const syncError = useScheduleStore((s) => s.syncError);
   const prompts = useScheduleStore((s) => s.prompts);
@@ -230,6 +231,50 @@ export function ScheduleMatrix({
     [storePrevSundayEntries]
   );
 
+  const enginePrevWeekEntries = useMemo(() => {
+    const source =
+      storeSchedule?.id === schedule.id
+        ? storePrevWeekEntries
+        : (previousWeekEntries ?? []);
+    return source.map((entry) => ({
+      employeeId: entry.employee_id,
+      shiftDate: entry.shift_date,
+      shiftCode: entry.shift_code,
+      branchCode: entry.branch_code,
+      isAutoFilled: entry.is_auto_filled,
+    }));
+  }, [storeSchedule?.id, schedule.id, storePrevWeekEntries, previousWeekEntries]);
+
+  const [streakWarningEnabled, setStreakWarningEnabled] = useState(true);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(
+        "xxi_schedule_streak_warning_enabled"
+      );
+      if (saved === "false") {
+        setStreakWarningEnabled(false);
+      }
+    } catch {
+      // Ignore storage read errors in restricted browsers
+    }
+  }, []);
+
+  function toggleStreakWarning() {
+    setStreakWarningEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          "xxi_schedule_streak_warning_enabled",
+          String(next)
+        );
+      } catch {
+        // Ignore storage write errors
+      }
+      return next;
+    });
+  }
+
   const dailyHeadcounts = useMemo(
     () =>
       calculateDailyHeadcount({
@@ -249,6 +294,8 @@ export function ScheduleMatrix({
         entries: engineEntries,
         homeBranchCode,
         previousSundayEntries: enginePrevSundayEntries,
+        previousWeekEntries: enginePrevWeekEntries,
+        includeStreakWarnings: streakWarningEnabled,
       }),
     [
       weekDates,
@@ -256,6 +303,8 @@ export function ScheduleMatrix({
       engineEntries,
       homeBranchCode,
       enginePrevSundayEntries,
+      enginePrevWeekEntries,
+      streakWarningEnabled,
     ]
   );
 
@@ -506,6 +555,33 @@ export function ScheduleMatrix({
               </button>
             </div>
           )}
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={streakWarningEnabled}
+            onClick={toggleStreakWarning}
+            title="Aktifkan/nonaktifkan peringatan kerja ≥ 8 hari beruntun lintas minggu saat mengisi jadwal"
+            className={`inline-flex h-7 items-center gap-2 rounded-md border px-2 text-[11.5px] font-semibold transition-colors ${
+              streakWarningEnabled
+                ? "border-brand/30 bg-brand-soft/60 text-brand"
+                : "border-border-subtle bg-card text-ink-muted hover:bg-sunken hover:text-ink"
+            }`}
+          >
+            <span>Cek Streak ≥8h</span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                streakWarningEnabled ? "bg-brand" : "bg-border-strong"
+              }`}
+            >
+              <span
+                className={`inline-block h-3 w-3 rounded-full bg-white shadow-2xs transition-transform ${
+                  streakWarningEnabled ? "translate-x-3.5" : "translate-x-0.5"
+                }`}
+              />
+            </span>
+          </button>
         </div>
 
         <div className="hidden items-center gap-2 font-mono text-[11px] text-ink-muted md:flex">

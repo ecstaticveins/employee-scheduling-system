@@ -14,6 +14,8 @@ export interface DailyTaskInput {
 
 export type WeekendFairnessStatus = "BELOW_AVG" | "BALANCED" | "ABOVE_AVG";
 
+export type FatigueStatus = "AMAN" | "PERLU_PERHATIAN" | "RAWAN_LELAH";
+
 export type WorkloadFairnessStatus =
   | "BELUM_ADA_DATA"
   | "SEIMBANG"
@@ -48,7 +50,9 @@ export interface EmployeeMonthlyAnalytics {
   weekendFairnessStatus: WeekendFairnessStatus;
   clopeningCount: number;
   maxWorkStreak: number;
-  streakAlertEvents: number;
+  streakAttentionEvents: number; // Stretches peaking at 7 days (Perlu Perhatian)
+  streakAlertEvents: number; // Stretches reaching >= 8 days (Rawan Lelah)
+  fatigueStatus: FatigueStatus;
   hasFatigueAlert: boolean;
   bakingCount: number;
 }
@@ -78,6 +82,7 @@ export interface MonthlyAnalyticsSummary {
   totalBkoDays: number;
   bkoBreakdown: BkoBranchBreakdownItem[];
   totalClopeningAlerts: number;
+  totalStreakAttentionEvents: number;
   totalStreakAlerts: number;
   totalFatigueAlerts: number;
   teamAverageWeekendOff: number;
@@ -276,7 +281,10 @@ export function computeMonthlyAnalytics(params: {
       }
     }
 
-    // 3. Consecutive work streak (>= 6 days without OFF), carrying streak across previous month boundary
+    // 3. Consecutive work streak across calendar month + cross-month lookback:
+    //    - <= 6 days: normal
+    //    - 7 days peak: Perlu Perhatian (streakAttentionEvents)
+    //    - >= 8 days: Rawan Lelah (streakAlertEvents)
     let currentStreak = 0;
     for (const prevDate of lookbackDates) {
       const prevCode = normalizeCode(
@@ -290,25 +298,44 @@ export function computeMonthlyAnalytics(params: {
     }
 
     let maxWorkStreak = 0;
+    let streakAttentionEvents = 0;
     let streakAlertEvents = 0;
-    let alertedCurrentStretch = false;
+    let hasWorkingDayInMonthStretch = false;
+    let stretchPeak = currentStreak;
+
+    const finalizeMonthStretch = () => {
+      if (!hasWorkingDayInMonthStretch) return;
+      if (stretchPeak >= 8) {
+        streakAlertEvents += 1;
+      } else if (stretchPeak === 7) {
+        streakAttentionEvents += 1;
+      }
+    };
 
     for (const date of calendarDates) {
       const code = normalizeCode(empDateMap.get(date)?.shiftCode);
       if (isWorkingShiftCode(code)) {
         currentStreak += 1;
+        hasWorkingDayInMonthStretch = true;
+        stretchPeak = currentStreak;
         if (currentStreak > maxWorkStreak) {
           maxWorkStreak = currentStreak;
         }
-        if (currentStreak >= 6 && !alertedCurrentStretch) {
-          streakAlertEvents += 1;
-          alertedCurrentStretch = true;
-        }
       } else {
+        finalizeMonthStretch();
         currentStreak = 0;
-        alertedCurrentStretch = false;
+        stretchPeak = 0;
+        hasWorkingDayInMonthStretch = false;
       }
     }
+    finalizeMonthStretch();
+
+    const fatigueStatus: FatigueStatus =
+      clopeningCount > 0 || maxWorkStreak >= 8
+        ? "RAWAN_LELAH"
+        : maxWorkStreak === 7
+          ? "PERLU_PERHATIAN"
+          : "AMAN";
 
     const shortShiftRatio =
       totalMasuk > 0 ? Math.round((shortShiftCount / totalMasuk) * 1000) / 1000 : 0;
@@ -338,8 +365,10 @@ export function computeMonthlyAnalytics(params: {
       weekendOffCount,
       clopeningCount,
       maxWorkStreak,
+      streakAttentionEvents,
       streakAlertEvents,
-      hasFatigueAlert: clopeningCount > 0 || maxWorkStreak >= 6,
+      fatigueStatus,
+      hasFatigueAlert: fatigueStatus === "RAWAN_LELAH",
       bakingCount: bakingCounts.get(employee.id) ?? 0,
     };
   });
@@ -531,6 +560,10 @@ export function computeMonthlyAnalytics(params: {
     (sum, e) => sum + e.clopeningCount,
     0
   );
+  const totalStreakAttentionEvents = employeeAnalytics.reduce(
+    (sum, e) => sum + e.streakAttentionEvents,
+    0
+  );
   const totalStreakAlerts = employeeAnalytics.reduce(
     (sum, e) => sum + e.streakAlertEvents,
     0
@@ -589,6 +622,7 @@ export function computeMonthlyAnalytics(params: {
       totalBkoDays,
       bkoBreakdown,
       totalClopeningAlerts,
+      totalStreakAttentionEvents,
       totalStreakAlerts,
       totalFatigueAlerts,
       teamAverageWeekendOff,

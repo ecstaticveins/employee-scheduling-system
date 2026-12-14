@@ -1,6 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { computeMonthlyAnalytics } from "../analytics-engine";
+import {
+  computeMonthlyAnalytics,
+  getEstimatedShiftHours,
+} from "../analytics-engine";
 import {
   formatIndonesianMonthLabel,
   getMonthDateRange,
@@ -117,15 +120,35 @@ describe("computeMonthlyAnalytics", () => {
     assert.equal(caca.maxWorkStreak, 6);
     assert.equal(caca.streakAlertEvents, 1);
     assert.equal(caca.weekendFairnessStatus, "BELOW_AVG");
+    assert.equal(caca.shortShiftCount, 1); // HP/S
+    assert.equal(caca.estimatedHours, 45.5); // 5*8 + 1*5.5
+    assert.equal(caca.workloadFairnessStatus, "MINIM_HP");
+    assert.ok(caca.fairnessScore > 0 && caca.fairnessScore < 100);
 
     const dimas = report.employees.find((e) => e.employeeId === "emp-dimas")!;
     assert.equal(dimas.weekendOffCount, 2);
     assert.equal(dimas.clopeningCount, 1); // Dec 7 S -> Dec 8 HP
     assert.equal(dimas.bkoCount, 1);
     assert.equal(dimas.weekendFairnessStatus, "ABOVE_AVG");
+    assert.equal(dimas.shortShiftCount, 2); // 2x HP
+    assert.equal(dimas.estimatedHours, 19); // 2*5.5 + 1*8
+    assert.equal(dimas.workloadFairnessStatus, "TERLALU_BANYAK_HP");
+
+    const luluk = report.employees.find((e) => e.employeeId === "emp-luluk")!;
+    assert.equal(luluk.estimatedHours, 8);
+    assert.equal(luluk.workloadFairnessStatus, "SEIMBANG");
+    assert.equal(luluk.fairnessScore, 100);
+
+    assert.equal(getEstimatedShiftHours("HP"), 5.5);
+    assert.equal(getEstimatedShiftHours("FULL"), 12);
+    assert.equal(getEstimatedShiftHours("OFF"), 0);
 
     assert.equal(report.summary.totalWorkingDays, 10);
     assert.equal(report.summary.totalOffDays, 4);
+    assert.equal(report.summary.totalEstimatedHours, 72.5);
+    assert.equal(report.summary.scheduledCrewCount, 3);
+    assert.equal(report.summary.balancedFairnessCount, 1);
+    assert.equal(report.summary.fairnessImbalanceCount, 2);
     assert.equal(report.summary.totalBkoDays, 2);
     assert.deepEqual(report.summary.bkoBreakdown, [
       { branchCode: "NGL", count: 1 },

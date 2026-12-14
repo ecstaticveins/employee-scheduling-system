@@ -7,7 +7,7 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
 ## 1. Status Proyek Saat Ini
 
 - **Fase Aktif:** Seluruh Fase (Fase 0 – Fase 4) Tuntas — Siap Rilis Produksi
-- **Slice Terakhir Selesai:** Fase 4 / Item 4.3 (Keamanan PIN 4-Digit Portal Kru `/request`, Validasi H-1/H+14 WIB di RPC Supabase, Dropdown Jadwal Masuk `Tukar Shift`, Manajemen PIN `/settings`, & Tukar Shift Otomatis + Pengingat Crosscheck di Panel Approval SPV)
+- **Slice Terakhir Selesai:** Fase 4 / Item 4.4 (Undo `Ctrl/Cmd+Z` & Redo `Ctrl/Cmd+Shift+Z` pada Matriks Jadwal + Metrik Estimasi Jam Kerja & Skor Fairness Eksplisit di Analitik Bulanan)
 - **Fokus Berikutnya:**
   1. Eksekusi `supabase/schema.sql`, `supabase/seed.sql`, `supabase/migrations/20261212_crew_request_rls.sql`, dan `supabase/migrations/20261212_crew_pin_security.sql` di proyek Supabase produksi.
   2. Atur PIN awal kru di `/settings`, deploy ke Vercel, dan bagikan tautan `/request` ke grup WhatsApp kru TSM Rungkut.
@@ -49,6 +49,7 @@ Dokumen ini berfungsi sebagai memori lintas sesi (_session memory_) bagi pengemb
 - [x] **4.1 Production Hardening, Audit & Dokumentasi Rilis:** Audit responsivitas mobile (`375px–414px`) seluruh rute (`/`, `/schedule/[id]`, `/analytics`, `/settings`, `/request`, `/login`) untuk mencegah overflow horizontal (`min-w-0`, wrapping tab/tombol header, lebar sticky column optimal), audit konsistensi copy bahasa Indonesia, verifikasi `tsc --noEmit` & `npm run build`, serta penyusunan panduan operasional lengkap di `README.md`.
 - [x] **4.2 Portal Pengajuan Libur & Tukar Shift Kru:** Portal pengajuan publik mobile-first (`/request`, dikecualikan dari login di `lib/supabase/middleware.ts`), migrasi RLS `anon` (`supabase/migrations/20261212_crew_request_rls.sql`), form pengajuan `OFF_REQUEST` & `SHIFT_SWAP` beserta daftar status pengajuan terbaru, serta `ShiftRequestsPanel` di `/schedule/[id]`.
 - [x] **4.3 Keamanan PIN, Validasi Tanggal WIB & Approval Tukar Shift:** Migrasi `supabase/migrations/20261212_crew_pin_security.sql` (`employees.pin_code`, `REVOKE SELECT (pin_code)` dari `anon`, pencabutan `INSERT` langsung `anon` ke `shift_requests`, serta RPC `SECURITY DEFINER` `get_crew_swappable_dates` dan `submit_verified_shift_request` dengan batas H-1/H+14 WIB); pembaruan `/request` (verifikasi PIN 4-digit, batas `min`/`max` WIB untuk `Request OFF`, dropdown jadwal masuk `>= H+1` untuk `Tukar Shift`), manajemen PIN kru di `/settings` (ubah manual + acak PIN cepat), serta badge `Crosscheck ke Rekan Pengganti` & pertukaran atomik `shift_code`/`branch_code` (termasuk fallback `'OFF'` bila rekan belum punya entri) saat SPV menyetujui `SHIFT_SWAP`.
+- [x] **4.4 Undo/Redo Matriks & Metrik Jam Kerja + Fairness Eksplisit:** Menambahkan stack riwayat `Undo`/`Redo` hingga 30 langkah pada `store/useScheduleStore.ts` (termasuk diff sync ke Supabase untuk perubahan sel, auto-fill pola, task `BAKING`, & batch Auto-Fill) beserta tombol toolbar dan pintasan keyboard `Ctrl/Cmd+Z` & `Ctrl/Cmd+Shift+Z` (atau `Ctrl+Y`) di `ScheduleMatrix.tsx`; memperkaya `lib/analytics-engine.ts` dan `MonthlyAnalyticsDashboard.tsx` dengan `getEstimatedShiftHours` (Reguler `8j`, `HP`/`HP/S` `5,5j`, `FULL` `12j`), kolom `Est. Jam` + selisih rata-rata divisi, serta `fairnessScore` (`0–100`) & badge `Seimbang` / `Terlalu Banyak HP` / `Minim HP` pada KPI dan tabel.
 
 ---
 

@@ -16,8 +16,10 @@ import {
   Coffee,
   Loader2,
   Lock,
+  Redo2,
   RefreshCw,
   Sparkles,
+  Undo2,
   X,
 } from "lucide-react";
 import {
@@ -107,11 +109,15 @@ export function ScheduleMatrix({
   const syncStatus = useScheduleStore((s) => s.syncStatus);
   const syncError = useScheduleStore((s) => s.syncError);
   const prompts = useScheduleStore((s) => s.prompts);
+  const canUndo = useScheduleStore((s) => s.historyPast.length > 0);
+  const canRedo = useScheduleStore((s) => s.historyFuture.length > 0);
 
   const initialize = useScheduleStore((s) => s.initialize);
   const setCellShift = useScheduleStore((s) => s.setCellShift);
   const clearCellShift = useScheduleStore((s) => s.clearCellShift);
   const setBakingEmployee = useScheduleStore((s) => s.setBakingEmployee);
+  const undo = useScheduleStore((s) => s.undo);
+  const redo = useScheduleStore((s) => s.redo);
   const dismissPrompt = useScheduleStore((s) => s.dismissPrompt);
   const retrySync = useScheduleStore((s) => s.retrySync);
 
@@ -392,11 +398,49 @@ export function ScheduleMatrix({
     ? entries[entryMapKey(pickerState.employee.id, pickerState.shiftDate)]
     : undefined;
 
+  useEffect(() => {
+    function handleWindowKeyDown(event: globalThis.KeyboardEvent) {
+      if (isReadOnly) return;
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      const isUndoShortcut = key === "z" && !event.shiftKey;
+      const isRedoShortcut =
+        (key === "z" && event.shiftKey) ||
+        (key === "y" && !event.shiftKey && !event.metaKey);
+
+      if (isUndoShortcut) {
+        if (!useScheduleStore.getState().historyPast.length) return;
+        event.preventDefault();
+        setPickerState(null);
+        undo();
+      } else if (isRedoShortcut) {
+        if (!useScheduleStore.getState().historyFuture.length) return;
+        event.preventDefault();
+        setPickerState(null);
+        redo();
+      }
+    }
+
+    window.addEventListener("keydown", handleWindowKeyDown);
+    return () => window.removeEventListener("keydown", handleWindowKeyDown);
+  }, [isReadOnly, undo, redo]);
+
   return (
     <div className="min-w-0 space-y-3">
-      {/* Toolbar: Sync Indicator & Keyboard Shortcuts */}
+      {/* Toolbar: Sync Indicator, Undo/Redo & Keyboard Shortcuts */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-card px-4 py-2.5">
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           {syncStatus === "SAVING" && (
             <span className="inline-flex items-center gap-1.5 rounded-md bg-sunken px-2.5 py-1 text-[12px] font-medium text-ink-secondary">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" />
@@ -425,6 +469,43 @@ export function ScheduleMatrix({
               </button>
             </div>
           )}
+
+          {!isReadOnly && (
+            <div
+              className="inline-flex items-center gap-1 border-l border-border-subtle pl-2.5"
+              role="group"
+              aria-label="Riwayat edit jadwal"
+            >
+              <button
+                type="button"
+                disabled={!canUndo}
+                onClick={() => {
+                  setPickerState(null);
+                  undo();
+                }}
+                title="Undo perubahan terakhir (Ctrl/Cmd + Z)"
+                aria-label="Undo perubahan jadwal"
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-border-subtle bg-card px-2 text-[11.5px] font-semibold text-ink-secondary transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Undo</span>
+              </button>
+              <button
+                type="button"
+                disabled={!canRedo}
+                onClick={() => {
+                  setPickerState(null);
+                  redo();
+                }}
+                title="Redo perubahan (Ctrl/Cmd + Shift + Z)"
+                aria-label="Redo perubahan jadwal"
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-border-subtle bg-card px-2 text-[11.5px] font-semibold text-ink-secondary transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Redo</span>
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="hidden items-center gap-2 font-mono text-[11px] text-ink-muted md:flex">
@@ -437,7 +518,9 @@ export function ScheduleMatrix({
             <>
               <span>Navigasi: ↑ ↓ ← →</span>
               <span>·</span>
-              <span>Pintasan: P, M, S, O (OFF), X, Del</span>
+              <span>Pintasan: P, M, S, O, X, Del</span>
+              <span>·</span>
+              <span>Ctrl/Cmd+Z / Shift+Z</span>
             </>
           )}
         </div>

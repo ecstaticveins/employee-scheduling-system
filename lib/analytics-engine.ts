@@ -14,21 +14,35 @@ export interface DailyTaskInput {
 
 export type WeekendFairnessStatus = "BELOW_AVG" | "BALANCED" | "ABOVE_AVG";
 
+export type WorkloadFairnessStatus =
+  | "BELUM_ADA_DATA"
+  | "SEIMBANG"
+  | "TERLALU_BANYAK_HP"
+  | "MINIM_HP";
+
 export interface EmployeeMonthlyAnalytics {
   employeeId: string;
   name: string;
   jobdesk: string;
   divisionName: string;
   sortOrder: number;
+  isFixedFullRole: boolean;
   totalMasuk: number;
   totalOff: number;
   pagiCount: number; // P + P (Guide)
   midHpCount: number; // M + HP
   closingCount: number; // S + HP/S
+  shortShiftCount: number; // HP + HP/S (5.5h)
+  shortShiftRatio: number;
   modCount: number;
   fullCount: number;
   bkoCount: number;
   bkoBranches: Record<string, number>;
+  estimatedHours: number;
+  divisionAvgHours: number;
+  hoursDiffFromDivisionAvg: number;
+  fairnessScore: number;
+  workloadFairnessStatus: WorkloadFairnessStatus;
   weekendOffCount: number;
   weekendOffDiff: number;
   weekendFairnessStatus: WeekendFairnessStatus;
@@ -55,6 +69,12 @@ export interface MonthlyAnalyticsSummary {
   totalWorkingDays: number;
   totalOffDays: number;
   attendanceRatePercent: number;
+  totalEstimatedHours: number;
+  averageEstimatedHours: number;
+  averageFairnessScore: number;
+  scheduledCrewCount: number;
+  balancedFairnessCount: number;
+  fairnessImbalanceCount: number;
   totalBkoDays: number;
   bkoBreakdown: BkoBranchBreakdownItem[];
   totalClopeningAlerts: number;
@@ -80,6 +100,24 @@ function normalizeCode(value: string | null | undefined): string {
 
 function isWorkingShiftCode(code: string): boolean {
   return code !== "" && code !== "OFF" && code !== "X";
+}
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/**
+ * Estimated operational hours per shift code at XXI TSM Rungkut:
+ * - HP & HP/S = 5.5 jam (Hari Pendek)
+ * - FULL = 12 jam (Security full coverage)
+ * - P, P (Guide), M, S, MOD, and working BKO entries = 8 jam
+ */
+export function getEstimatedShiftHours(shiftCode: string): number {
+  const code = normalizeCode(shiftCode);
+  if (!isWorkingShiftCode(code)) return 0;
+  if (code === "HP" || code === "HP/S") return 5.5;
+  if (code === "FULL") return 12;
+  return 8;
 }
 
 /**
@@ -144,14 +182,16 @@ export function computeMonthlyAnalytics(params: {
     let pagiCount = 0;
     let midHpCount = 0;
     let closingCount = 0;
+    let shortShiftCount = 0;
     let modCount = 0;
     let fullCount = 0;
     let bkoCount = 0;
+    let estimatedHours = 0;
     const bkoBranches: Record<string, number> = {};
     let weekendOffCount = 0;
     let clopeningCount = 0;
 
-    // 1. Shift distribution & weekend off
+    // 1. Shift distribution, hours & weekend off
     for (const [date, entry] of empDateMap.entries()) {
       const code = normalizeCode(entry.shiftCode);
       if (!code || code === "X") continue;
@@ -165,6 +205,11 @@ export function computeMonthlyAnalytics(params: {
       }
 
       totalMasuk += 1;
+      estimatedHours += getEstimatedShiftHours(code);
+
+      if (code === "HP" || code === "HP/S") {
+        shortShiftCount += 1;
+      }
 
       if (code === "P" || code === "P (GUIDE)") {
         pagiCount += 1;
@@ -226,21 +271,31 @@ export function computeMonthlyAnalytics(params: {
       }
     }
 
+    const shortShiftRatio =
+      totalMasuk > 0 ? Math.round((shortShiftCount / totalMasuk) * 1000) / 1000 : 0;
+    const isFixedFullRole =
+      normalizeCode(employee.defaultShift) === "FULL" ||
+      (totalMasuk > 0 && fullCount === totalMasuk);
+
     return {
       employeeId: employee.id,
       name: employee.name,
       jobdesk: employee.jobdesk,
       divisionName: employee.divisionName,
       sortOrder: employee.sortOrder ?? 0,
+      isFixedFullRole,
       totalMasuk,
       totalOff,
       pagiCount,
       midHpCount,
       closingCount,
+      shortShiftCount,
+      shortShiftRatio,
       modCount,
       fullCount,
       bkoCount,
       bkoBranches,
+      estimatedHours: round1(estimatedHours),
       weekendOffCount,
       clopeningCount,
       maxWorkStreak,
@@ -260,21 +315,125 @@ export function computeMonthlyAnalytics(params: {
       ? Math.round((totalWeekendOffs / interimStats.length) * 100) / 100
       : 0;
 
-  const employeeAnalytics: EmployeeMonthlyAnalytics[] = interimStats.map(
+  const interimWithWeekend = interimStats.map((stat) => {
+    const diff =
+      Math.round((stat.weekendOffCount - teamAverageWeekendOff) * 100) / 100;
+    let weekendFairnessStatus: WeekendFairnessStatus = "BALANCED";
+    if (diff <= -0.5) {
+      weekendFairnessStatus = "BELOW_AVG";
+    } else if (diff >= 0.75) {
+      weekendFairnessStatus = "ABOVE_AVG";
+    }
+
+    return {
+      ...stat,
+      weekendOffDiff: diff,
+      weekendFairnessStatus,
+    };
+  });
+
+  // 4b. Division-level Workload Fairness (HP 5.5h share, Closing share & Estimated Hours)
+  const divisionPools = new Map<
+    string,
+    {
+      avgHours: number;
+      avgShortRatio: number;
+      avgClosingRatio: number;
+      memberCount: number;
+    }
+  >();
+
+  const groupedPoolStats = new Map<string, typeof interimWithWeekend>();
+  for (const stat of interimWithWeekend) {
+    if (stat.totalMasuk === 0 || stat.isFixedFullRole) continue;
+    const divKey = normalizeCode(stat.divisionName);
+    const list = groupedPoolStats.get(divKey) ?? [];
+    list.push(stat);
+    groupedPoolStats.set(divKey, list);
+  }
+
+  for (const [divKey, pool] of groupedPoolStats.entries()) {
+    const totalPoolMasuk = pool.reduce((sum, m) => sum + m.totalMasuk, 0);
+    const totalPoolHours = pool.reduce((sum, m) => sum + m.estimatedHours, 0);
+    const totalPoolShort = pool.reduce((sum, m) => sum + m.shortShiftCount, 0);
+    const totalPoolClosing = pool.reduce((sum, m) => sum + m.closingCount, 0);
+
+    divisionPools.set(divKey, {
+      avgHours: pool.length > 0 ? round1(totalPoolHours / pool.length) : 0,
+      avgShortRatio: totalPoolMasuk > 0 ? totalPoolShort / totalPoolMasuk : 0,
+      avgClosingRatio: totalPoolMasuk > 0 ? totalPoolClosing / totalPoolMasuk : 0,
+      memberCount: pool.length,
+    });
+  }
+
+  const employeeAnalytics: EmployeeMonthlyAnalytics[] = interimWithWeekend.map(
     (stat) => {
-      const diff =
-        Math.round((stat.weekendOffCount - teamAverageWeekendOff) * 100) / 100;
-      let weekendFairnessStatus: WeekendFairnessStatus = "BALANCED";
-      if (diff <= -0.5) {
-        weekendFairnessStatus = "BELOW_AVG";
-      } else if (diff >= 0.75) {
-        weekendFairnessStatus = "ABOVE_AVG";
+      if (stat.totalMasuk === 0) {
+        return {
+          ...stat,
+          divisionAvgHours: 0,
+          hoursDiffFromDivisionAvg: 0,
+          fairnessScore: 100,
+          workloadFairnessStatus: "BELUM_ADA_DATA",
+        };
       }
+
+      if (stat.isFixedFullRole) {
+        return {
+          ...stat,
+          divisionAvgHours: stat.estimatedHours,
+          hoursDiffFromDivisionAvg: 0,
+          fairnessScore: 100,
+          workloadFairnessStatus: "SEIMBANG",
+        };
+      }
+
+      const pool = divisionPools.get(normalizeCode(stat.divisionName));
+      if (!pool || pool.memberCount <= 1) {
+        return {
+          ...stat,
+          divisionAvgHours: stat.estimatedHours,
+          hoursDiffFromDivisionAvg: 0,
+          fairnessScore: 100,
+          workloadFairnessStatus: "SEIMBANG",
+        };
+      }
+
+      const shortRatioDelta = stat.shortShiftRatio - pool.avgShortRatio;
+      const closingRatio = stat.closingCount / stat.totalMasuk;
+      const closingRatioDelta = closingRatio - pool.avgClosingRatio;
+      const hoursDiff = round1(stat.estimatedHours - pool.avgHours);
+
+      let workloadFairnessStatus: WorkloadFairnessStatus = "SEIMBANG";
+      if (
+        shortRatioDelta >= 0.12 ||
+        (pool.avgHours > 0 && hoursDiff <= -10 && shortRatioDelta > 0.05)
+      ) {
+        workloadFairnessStatus = "TERLALU_BANYAK_HP";
+      } else if (
+        (shortRatioDelta <= -0.12 && pool.avgShortRatio >= 0.1) ||
+        (pool.avgHours > 0 && hoursDiff >= 10 && shortRatioDelta < -0.05)
+      ) {
+        workloadFairnessStatus = "MINIM_HP";
+      }
+
+      const hpPenalty = Math.abs(shortRatioDelta) * 100;
+      const closingPenalty = Math.abs(closingRatioDelta) * 35;
+      const weekendPenalty = Math.abs(stat.weekendOffDiff) * 5;
+      const fairnessScore = Math.max(
+        0,
+        Math.min(
+          100,
+          Math.round(100 - hpPenalty - closingPenalty - weekendPenalty)
+        )
+      );
 
       return {
         ...stat,
-        weekendOffDiff: diff,
-        weekendFairnessStatus,
+        divisionAvgHours: pool.avgHours,
+        hoursDiffFromDivisionAvg: hoursDiff,
+        fairnessScore,
+        workloadFairnessStatus,
       };
     }
   );
@@ -293,6 +452,34 @@ export function computeMonthlyAnalytics(params: {
     totalScheduledDays > 0
       ? Math.round((totalWorkingDays / totalScheduledDays) * 1000) / 10
       : 0;
+
+  const totalEstimatedHours = round1(
+    employeeAnalytics.reduce((sum, e) => sum + e.estimatedHours, 0)
+  );
+  const scheduledEmployees = employeeAnalytics.filter((e) => e.totalMasuk > 0);
+  const scheduledCrewCount = scheduledEmployees.length;
+  const averageEstimatedHours =
+    scheduledCrewCount > 0
+      ? round1(
+          scheduledEmployees.reduce((sum, e) => sum + e.estimatedHours, 0) /
+            scheduledCrewCount
+        )
+      : 0;
+  const averageFairnessScore =
+    scheduledCrewCount > 0
+      ? Math.round(
+          scheduledEmployees.reduce((sum, e) => sum + e.fairnessScore, 0) /
+            scheduledCrewCount
+        )
+      : 100;
+  const balancedFairnessCount = scheduledEmployees.filter(
+    (e) => e.workloadFairnessStatus === "SEIMBANG"
+  ).length;
+  const fairnessImbalanceCount = scheduledEmployees.filter(
+    (e) =>
+      e.workloadFairnessStatus === "TERLALU_BANYAK_HP" ||
+      e.workloadFairnessStatus === "MINIM_HP"
+  ).length;
 
   const totalBkoDays = employeeAnalytics.reduce((sum, e) => sum + e.bkoCount, 0);
   const bkoBreakdown: BkoBranchBreakdownItem[] = Array.from(
@@ -354,6 +541,12 @@ export function computeMonthlyAnalytics(params: {
       totalWorkingDays,
       totalOffDays,
       attendanceRatePercent,
+      totalEstimatedHours,
+      averageEstimatedHours,
+      averageFairnessScore,
+      scheduledCrewCount,
+      balancedFairnessCount,
+      fairnessImbalanceCount,
       totalBkoDays,
       bkoBreakdown,
       totalClopeningAlerts,

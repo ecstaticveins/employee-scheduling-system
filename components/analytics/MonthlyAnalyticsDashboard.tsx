@@ -9,12 +9,14 @@ import {
   CalendarCheck2,
   Coffee,
   Loader2,
+  Scale,
   ShieldCheck,
   Sun,
 } from "lucide-react";
 import {
   computeMonthlyAnalytics,
   type DailyTaskInput,
+  type WorkloadFairnessStatus,
 } from "@/lib/analytics-engine";
 import { formatIndonesianMonthLabel } from "@/lib/date-utils";
 import type {
@@ -32,6 +34,40 @@ interface MonthlyAnalyticsDashboardProps {
 }
 
 const ALL_DIVISIONS_KEY = "ALL";
+
+function formatHoursID(hours: number): string {
+  return Number.isInteger(hours) ? String(hours) : hours.toFixed(1).replace(".", ",");
+}
+
+function getFairnessBadgeMeta(status: WorkloadFairnessStatus): {
+  label: string;
+  className: string;
+} {
+  switch (status) {
+    case "SEIMBANG":
+      return {
+        label: "Seimbang",
+        className:
+          "border-status-success-border bg-status-success-bg text-status-success-text",
+      };
+    case "TERLALU_BANYAK_HP":
+      return {
+        label: "Terlalu Banyak HP",
+        className:
+          "border-status-amber-text/20 bg-status-amber-bg text-status-amber-text",
+      };
+    case "MINIM_HP":
+      return {
+        label: "Minim HP",
+        className: "border-brand/25 bg-brand-soft text-brand",
+      };
+    default:
+      return {
+        label: "Belum Ada Data",
+        className: "border-border-subtle bg-sunken text-ink-muted",
+      };
+  }
+}
 
 export function MonthlyAnalyticsDashboard({
   selectedMonth,
@@ -178,27 +214,27 @@ export function MonthlyAnalyticsDashboard({
         </div>
       </div>
 
-      {/* 4 Kartu KPI Ringkas */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {/* KPI 1: Total Hari Kerja & Rasio Kehadiran */}
+      {/* 5 Kartu KPI Ringkas */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        {/* KPI 1: Total Hari Kerja & Estimasi Jam */}
         <div
           className="rounded-xl border border-border-subtle bg-card p-4"
           style={{ boxShadow: "var(--shadow-card)" }}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12px] font-semibold text-ink-secondary">
-              Total Hari Kerja &amp; Rasio
+              Hari Kerja &amp; Jam
             </span>
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-brand">
               <CalendarCheck2 className="h-4 w-4" />
             </span>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className="font-mono text-[24px] font-bold tracking-tight text-ink tabular-nums">
-              {summary.totalWorkingDays}
+              {formatHoursID(summary.totalEstimatedHours)}j
             </span>
-            <span className="text-[12.5px] font-medium text-ink-secondary">
-              hari kerja
+            <span className="font-mono text-[12px] font-semibold text-ink-secondary tabular-nums">
+              ({summary.totalWorkingDays} hari)
             </span>
           </div>
           <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-sunken">
@@ -208,12 +244,56 @@ export function MonthlyAnalyticsDashboard({
             />
           </div>
           <p className="mt-2 font-mono text-[11.5px] text-ink-secondary tabular-nums">
-            {summary.attendanceRatePercent}% hadir · {summary.totalOffDays} hari
-            OFF
+            {summary.attendanceRatePercent}% hadir · ~
+            {formatHoursID(summary.averageEstimatedHours)}j/kru
           </p>
         </div>
 
-        {/* KPI 2: Penugasan BKO Lintas Cabang */}
+        {/* KPI 2: Skor Fairness Beban Kerja */}
+        <div
+          className="rounded-xl border border-border-subtle bg-card p-4"
+          style={{ boxShadow: "var(--shadow-card)" }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] font-semibold text-ink-secondary">
+              Skor Fairness Tim
+            </span>
+            <span
+              className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+                !hasAnyShiftData
+                  ? "bg-sunken text-ink-muted"
+                  : summary.averageFairnessScore >= 80
+                    ? "bg-status-success-bg text-status-success-text"
+                    : "bg-status-amber-bg text-status-amber-text"
+              }`}
+            >
+              <Scale className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span
+              className={`font-mono text-[24px] font-bold tracking-tight tabular-nums ${
+                !hasAnyShiftData
+                  ? "text-ink-muted"
+                  : summary.averageFairnessScore >= 80
+                    ? "text-status-success-text"
+                    : "text-status-amber-text"
+              }`}
+            >
+              {hasAnyShiftData ? summary.averageFairnessScore : "—"}
+            </span>
+            <span className="font-mono text-[12px] font-medium text-ink-muted tabular-nums">
+              / 100
+            </span>
+          </div>
+          <p className="mt-3 font-mono text-[11.5px] text-ink-secondary tabular-nums">
+            {hasAnyShiftData
+              ? `${summary.balancedFairnessCount}/${summary.scheduledCrewCount} seimbang · ${summary.fairnessImbalanceCount} selisih HP`
+              : "Menunggu data shift bulan ini"}
+          </p>
+        </div>
+
+        {/* KPI 3: Penugasan BKO Lintas Cabang */}
         <div
           className="rounded-xl border border-border-subtle bg-card p-4"
           style={{ boxShadow: "var(--shadow-card)" }}
@@ -358,8 +438,9 @@ export function MonthlyAnalyticsDashboard({
               Matriks Keadilan Shift &amp; Beban Kerja Kru
             </h2>
             <p className="text-[12px] text-ink-secondary">
-              Distribusi shift bulanan, jatah libur akhir pekan (Jum/Sab/Min),
-              kejadian clopening, dan streak kerja beruntun.
+              Distribusi shift, estimasi jam kerja (Reguler 8j · HP/HP/S 5,5j ·
+              FULL 12j), skor Fairness per divisi, libur akhir pekan,
+              clopening, dan streak.
             </p>
           </div>
           <span className="inline-flex items-center rounded-md bg-sunken px-2.5 py-1 font-mono text-[11.5px] font-semibold text-ink-secondary tabular-nums">
@@ -368,18 +449,20 @@ export function MonthlyAnalyticsDashboard({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[920px] border-collapse text-left">
+          <table className="w-full min-w-[1080px] border-collapse text-left">
             <thead>
               <tr className="border-b border-border-subtle bg-sunken text-[11px] font-bold uppercase tracking-wider text-ink-secondary">
                 <th className="sticky left-0 z-10 min-w-[146px] border-r border-border-subtle bg-sunken px-3 py-2.5 sm:min-w-[190px] sm:px-3.5">
                   Karyawan / Divisi
                 </th>
                 <th className="px-3 py-2.5 text-right">Masuk</th>
+                <th className="px-3 py-2.5 text-right">Est. Jam</th>
                 <th className="px-3 py-2.5 text-right">OFF</th>
                 <th className="px-3 py-2.5 text-right">Pagi</th>
                 <th className="px-3 py-2.5 text-right">Mid/HP</th>
                 <th className="px-3 py-2.5 text-right">Closing (S)</th>
                 <th className="px-3 py-2.5 text-right">BKO</th>
+                <th className="px-3 py-2.5 text-left">Fairness (Divisi)</th>
                 <th className="px-3 py-2.5 text-right">Weekend Off</th>
                 <th className="px-3 py-2.5 text-right">Clopening</th>
                 <th className="px-3 py-2.5 text-right">Max Streak</th>
@@ -391,6 +474,9 @@ export function MonthlyAnalyticsDashboard({
                 const hasStreakAlert = emp.maxWorkStreak >= 6;
                 const isLowWeekendOff =
                   hasAnyShiftData && emp.weekendFairnessStatus === "BELOW_AVG";
+                const fairnessMeta = getFairnessBadgeMeta(
+                  emp.workloadFairnessStatus
+                );
 
                 return (
                   <tr
@@ -411,6 +497,25 @@ export function MonthlyAnalyticsDashboard({
 
                     <td className="px-3 py-2.5 text-right font-mono text-[13px] font-bold text-ink tabular-nums">
                       {emp.totalMasuk}
+                    </td>
+
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums">
+                      <div className="text-[13px] font-bold text-ink">
+                        {formatHoursID(emp.estimatedHours)}j
+                      </div>
+                      {emp.totalMasuk > 0 && (
+                        <div className="text-[10.5px] text-ink-muted">
+                          {emp.isFixedFullRole
+                            ? "FULL 12j"
+                            : `HP: ${emp.shortShiftCount}x${
+                                emp.hoursDiffFromDivisionAvg !== 0
+                                  ? ` (${emp.hoursDiffFromDivisionAvg > 0 ? "+" : ""}${formatHoursID(
+                                      emp.hoursDiffFromDivisionAvg
+                                    )}j)`
+                                  : ""
+                              }`}
+                        </div>
+                      )}
                     </td>
 
                     <td className="px-3 py-2.5 text-right font-mono text-[13px] font-semibold text-status-danger-text tabular-nums">
@@ -443,6 +548,21 @@ export function MonthlyAnalyticsDashboard({
                       ) : (
                         <span className="text-ink-muted">0</span>
                       )}
+                    </td>
+
+                    <td className="px-3 py-2.5 text-left">
+                      <div className="flex items-center gap-1.5">
+                        {emp.totalMasuk > 0 && (
+                          <span className="font-mono text-[12px] font-bold text-ink tabular-nums">
+                            {emp.fairnessScore}
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${fairnessMeta.className}`}
+                        >
+                          {fairnessMeta.label}
+                        </span>
+                      </div>
                     </td>
 
                     <td className="px-3 py-2.5 text-right font-mono text-[12.5px] tabular-nums">

@@ -35,6 +35,14 @@ export interface StoreDailyTask {
   employee_id: string | null;
 }
 
+interface ScheduleHistorySnapshot {
+  entries: Record<string, StoreShiftEntry>;
+  dailyTasks: Record<string, StoreDailyTask>;
+  prompts: AutoFillPrompt[];
+}
+
+const MAX_HISTORY_STEPS = 30;
+
 export interface AutoFillPrompt {
   id: string;
   type: "WEEKEND_CHOICE" | "PREVIOUS_SUNDAY_REMINDER";
@@ -74,6 +82,8 @@ interface ScheduleStoreState {
   syncStatus: SyncStatus;
   syncError: string | null;
   prompts: AutoFillPrompt[];
+  historyPast: ScheduleHistorySnapshot[];
+  historyFuture: ScheduleHistorySnapshot[];
 
   initialize: (payload: InitializeSchedulePayload) => void;
   setScheduleStatus: (status: string) => void;
@@ -88,6 +98,8 @@ interface ScheduleStoreState {
   setBakingEmployee: (taskDate: string, employeeId: string | null) => void;
   runWeeklyAutoFill: () => Promise<GenerateWeeklyAutoFillResult["stats"]>;
   syncExternalEntries: (entries: StoreShiftEntry[]) => void;
+  undo: () => boolean;
+  redo: () => boolean;
   dismissPrompt: (promptId: string) => void;
   retrySync: () => Promise<void>;
 }
@@ -159,6 +171,91 @@ function toEngineEntries(
     branchCode: entry.branch_code,
     isAutoFilled: entry.is_auto_filled,
   }));
+}
+
+function captureSnapshot(state: {
+  entries: Record<string, StoreShiftEntry>;
+  dailyTasks: Record<string, StoreDailyTask>;
+  prompts: AutoFillPrompt[];
+}): ScheduleHistorySnapshot {
+  return {
+    entries: { ...state.entries },
+    dailyTasks: { ...state.dailyTasks },
+    prompts: [...state.prompts],
+  };
+}
+
+function pushHistorySnapshot(
+  historyPast: ScheduleHistorySnapshot[],
+  snapshot: ScheduleHistorySnapshot
+): ScheduleHistorySnapshot[] {
+  const next = [...historyPast, snapshot];
+  return next.length > MAX_HISTORY_STEPS
+    ? next.slice(next.length - MAX_HISTORY_STEPS)
+    : next;
+}
+
+function entriesEqual(a?: StoreShiftEntry, b?: StoreShiftEntry): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.shift_code === b.shift_code &&
+    a.branch_code === b.branch_code &&
+    a.is_auto_filled === b.is_auto_filled
+  );
+}
+
+function queueSnapshotDiffMutations(
+  scheduleId: string,
+  fromSnap: ScheduleHistorySnapshot,
+  toSnap: ScheduleHistorySnapshot
+) {
+  const allEntryKeys = new Set([
+    ...Object.keys(fromSnap.entries),
+    ...Object.keys(toSnap.entries),
+  ]);
+
+  for (const key of allEntryKeys) {
+    const prevEntry = fromSnap.entries[key];
+    const nextEntry = toSnap.entries[key];
+
+    if (nextEntry && !entriesEqual(prevEntry, nextEntry)) {
+      pendingEntryMutations.set(key, {
+        type: "upsert",
+        entry: nextEntry,
+      });
+    } else if (prevEntry && !nextEntry) {
+      pendingEntryMutations.set(key, {
+        type: "delete",
+        schedule_id: scheduleId,
+        employee_id: prevEntry.employee_id,
+        shift_date: prevEntry.shift_date,
+      });
+    }
+  }
+
+  const allTaskKeys = new Set([
+    ...Object.keys(fromSnap.dailyTasks),
+    ...Object.keys(toSnap.dailyTasks),
+  ]);
+
+  for (const key of allTaskKeys) {
+    const prevTask = fromSnap.dailyTasks[key];
+    const nextTask = toSnap.dailyTasks[key];
+
+    if (nextTask && prevTask?.employee_id !== nextTask.employee_id) {
+      pendingTaskMutations.set(key, {
+        type: "upsert",
+        task: nextTask,
+      });
+    } else if (prevTask && !nextTask) {
+      pendingTaskMutations.set(key, {
+        type: "delete",
+        schedule_id: scheduleId,
+        task_date: prevTask.task_date,
+        task_name: prevTask.task_name,
+      });
+    }
+  }
 }
 
 export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
@@ -292,6 +389,29 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
     }, DEBOUNCE_MS);
   }
 
+  function applyHistoryTransition(
+    scheduleId: string,
+    fromSnapshot: ScheduleHistorySnapshot,
+    toSnapshot: ScheduleHistorySnapshot,
+    nextPast: ScheduleHistorySnapshot[],
+    nextFuture: ScheduleHistorySnapshot[]
+  ): boolean {
+    queueSnapshotDiffMutations(scheduleId, fromSnapshot, toSnapshot);
+
+    set({
+      entries: toSnapshot.entries,
+      dailyTasks: toSnapshot.dailyTasks,
+      prompts: toSnapshot.prompts,
+      historyPast: nextPast,
+      historyFuture: nextFuture,
+      syncStatus: "SAVING",
+      syncError: null,
+    });
+
+    scheduleDebouncedSave();
+    return true;
+  }
+
   return {
     schedule: null,
     divisions: [],
@@ -307,6 +427,8 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
     syncStatus: "IDLE",
     syncError: null,
     prompts: [],
+    historyPast: [],
+    historyFuture: [],
 
     initialize: (payload) => {
       clearScheduledSave();
@@ -376,6 +498,8 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
         syncStatus: "IDLE",
         syncError: null,
         prompts: [],
+        historyPast: [],
+        historyFuture: [],
       });
     },
 
@@ -400,13 +524,29 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
 
       const state = get();
       const schedule = state.schedule;
-      if (!schedule) return;
+      if (!schedule || schedule.status === "APPROVED") return;
 
       const normalizedUpper = trimmedCode.toUpperCase();
       const resolvedBranch =
         normalizedUpper === "OFF" || normalizedUpper === "X"
           ? state.homeBranchCode
           : branchCode?.trim() || state.homeBranchCode;
+
+      const targetKey = entryMapKey(employeeId, shiftDate);
+      const existingEntry = state.entries[targetKey];
+      if (
+        existingEntry &&
+        existingEntry.shift_code === trimmedCode &&
+        existingEntry.branch_code === resolvedBranch &&
+        existingEntry.is_auto_filled === isAutoFilled
+      ) {
+        return;
+      }
+
+      const historyPast = pushHistorySnapshot(
+        state.historyPast,
+        captureSnapshot(state)
+      );
 
       const nextEntry: StoreShiftEntry = {
         schedule_id: schedule.id,
@@ -419,10 +559,10 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
 
       const nextEntries: Record<string, StoreShiftEntry> = {
         ...state.entries,
-        [entryMapKey(employeeId, shiftDate)]: nextEntry,
+        [targetKey]: nextEntry,
       };
 
-      pendingEntryMutations.set(entryMapKey(employeeId, shiftDate), {
+      pendingEntryMutations.set(targetKey, {
         type: "upsert",
         entry: nextEntry,
       });
@@ -520,6 +660,8 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
       set({
         entries: nextEntries,
         prompts: nextPrompts,
+        historyPast,
+        historyFuture: [],
         syncStatus: "SAVING",
         syncError: null,
       });
@@ -530,10 +672,15 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
     clearCellShift: (employeeId, shiftDate) => {
       const state = get();
       const schedule = state.schedule;
-      if (!schedule) return;
+      if (!schedule || schedule.status === "APPROVED") return;
 
       const key = entryMapKey(employeeId, shiftDate);
       if (!state.entries[key]) return;
+
+      const historyPast = pushHistorySnapshot(
+        state.historyPast,
+        captureSnapshot(state)
+      );
 
       const nextEntries = { ...state.entries };
       delete nextEntries[key];
@@ -556,6 +703,8 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
       set({
         entries: nextEntries,
         prompts: nextPrompts,
+        historyPast,
+        historyFuture: [],
         syncStatus: "SAVING",
         syncError: null,
       });
@@ -566,13 +715,22 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
     setBakingEmployee: (taskDate, employeeId) => {
       const state = get();
       const schedule = state.schedule;
-      if (!schedule) return;
+      if (!schedule || schedule.status === "APPROVED") return;
 
       const taskName = "BAKING";
       const key = taskMapKey(taskDate, taskName);
+      const nextEmployeeId = employeeId || null;
+      const existingTask = state.dailyTasks[key];
+      if ((existingTask?.employee_id ?? null) === nextEmployeeId) return;
+
+      const historyPast = pushHistorySnapshot(
+        state.historyPast,
+        captureSnapshot(state)
+      );
+
       const nextTasks = { ...state.dailyTasks };
 
-      if (!employeeId) {
+      if (!nextEmployeeId) {
         delete nextTasks[key];
         pendingTaskMutations.set(key, {
           type: "delete",
@@ -585,7 +743,7 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
           schedule_id: schedule.id,
           task_date: taskDate,
           task_name: taskName,
-          employee_id: employeeId,
+          employee_id: nextEmployeeId,
         };
         nextTasks[key] = nextTask;
         pendingTaskMutations.set(key, {
@@ -596,6 +754,8 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
 
       set({
         dailyTasks: nextTasks,
+        historyPast,
+        historyFuture: [],
         syncStatus: "SAVING",
         syncError: null,
       });
@@ -649,6 +809,11 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
         return result.stats;
       }
 
+      const historyPast = pushHistorySnapshot(
+        state.historyPast,
+        captureSnapshot(state)
+      );
+
       const nextEntries = { ...state.entries };
       const filledKeys = new Set<string>();
 
@@ -699,6 +864,8 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
         entries: nextEntries,
         dailyTasks: nextTasks,
         prompts: nextPrompts,
+        historyPast,
+        historyFuture: [],
         syncStatus: "SAVING",
         syncError: null,
       });
@@ -732,7 +899,60 @@ export const useScheduleStore = create<ScheduleStoreState>((set, get) => {
       set({
         entries: nextEntries,
         prompts: nextPrompts,
+        historyPast: [],
+        historyFuture: [],
       });
+    },
+
+    undo: () => {
+      const state = get();
+      if (
+        !state.schedule ||
+        state.schedule.status === "APPROVED" ||
+        state.historyPast.length === 0
+      ) {
+        return false;
+      }
+
+      const targetSnapshot = state.historyPast[state.historyPast.length - 1];
+      const nextPast = state.historyPast.slice(0, -1);
+      const currentSnapshot = captureSnapshot(state);
+      const nextFuture = [currentSnapshot, ...state.historyFuture].slice(
+        0,
+        MAX_HISTORY_STEPS
+      );
+
+      return applyHistoryTransition(
+        state.schedule.id,
+        currentSnapshot,
+        targetSnapshot,
+        nextPast,
+        nextFuture
+      );
+    },
+
+    redo: () => {
+      const state = get();
+      if (
+        !state.schedule ||
+        state.schedule.status === "APPROVED" ||
+        state.historyFuture.length === 0
+      ) {
+        return false;
+      }
+
+      const targetSnapshot = state.historyFuture[0];
+      const nextFuture = state.historyFuture.slice(1);
+      const currentSnapshot = captureSnapshot(state);
+      const nextPast = pushHistorySnapshot(state.historyPast, currentSnapshot);
+
+      return applyHistoryTransition(
+        state.schedule.id,
+        currentSnapshot,
+        targetSnapshot,
+        nextPast,
+        nextFuture
+      );
     },
 
     dismissPrompt: (promptId) => {

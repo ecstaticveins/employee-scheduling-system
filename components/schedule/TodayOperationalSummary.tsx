@@ -90,7 +90,7 @@ export async function TodayOperationalSummary() {
               </h2>
               <p className="mt-0.5 text-[12.5px] text-ink-secondary">
                 Buat periode jadwal minggu ini agar ringkasan kru masuk, OFF,
-                BKO, dan petugas BAKING hari ini langsung tampil di sini.
+                luar cabang, dan petugas BAKING hari ini langsung tampil di sini.
               </p>
             </div>
           </div>
@@ -341,7 +341,7 @@ export async function TodayOperationalSummary() {
 
         <div className="rounded-lg border border-border-subtle bg-canvas/70 px-3 py-2.5">
           <div className="flex items-center justify-between gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-secondary">
-            <span>BKO Luar Cabang</span>
+            <span>Luar Cabang</span>
             <Building2 className="h-3.5 w-3.5 text-shift-bko-text" />
           </div>
           <div className="mt-1 flex flex-wrap items-baseline gap-1.5 font-mono tabular-nums">

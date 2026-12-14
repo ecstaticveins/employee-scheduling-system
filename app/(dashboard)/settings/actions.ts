@@ -215,7 +215,7 @@ export async function createBranchAction(
     ) {
       return { error: `Kode cabang "${code}" sudah terdaftar.` };
     }
-    return { error: "Gagal menambahkan cabang BKO baru." };
+    return { error: "Gagal menambahkan cabang luar baru." };
   }
 
   revalidatePath("/settings");

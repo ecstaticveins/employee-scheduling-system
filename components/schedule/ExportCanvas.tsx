@@ -674,7 +674,7 @@ export const ExportCanvas = forwardRef<HTMLDivElement, ExportCanvasProps>(
                     color: "#475569",
                   }}
                 >
-                  BKO (Cabang Luar)
+                  LUAR CABANG
                 </th>
                 {dailyHeadcounts.map((day) => (
                   <td

@@ -9,7 +9,7 @@ Aplikasi web internal untuk penyusunan jadwal shift mingguan (Senin–Minggu), o
 - **Manajemen Periode & Matriks Jadwal (`/` & `/schedule/[id]`):**
   - Pembuatan periode mingguan terkunci hari Senin dengan pengisian otomatis shift default (`FULL` untuk Security dan `X` untuk baris `(BACKUP)`).
   - Editor matriks *Optimistic UI* (pembaruan seketika + *debounced auto-save* `450ms` ke Supabase), dukungan pintasan keyboard (`↑` `↓` `←` `→`, `P`, `M`, `S`, `O` untuk `OFF`, `X`, `Delete`/`Backspace`, `Enter`), *Quick-Picker* popover di desktop dan *bottom-sheet* di ponsel, serta baris `BAKING (CAFE)` terfilter otomatis.
-  - Rekap harian *real-time* memisahkan `TOTAL MASUK`, `TOTAL OFF`, `FISIK TSM`, dan `BKO`, disertai peringatan *non-blocking* (slot Guide `< 2`, risiko *clopening*, dan `OFF` akhir pekan).
+  - Rekap harian *real-time* memisahkan `TOTAL MASUK`, `TOTAL OFF`, `FISIK TSM`, dan `LUAR CABANG`, disertai peringatan *non-blocking* (slot Guide `< 2`, risiko *clopening*, dan `OFF` akhir pekan).
 - **Hybrid Auto-Fill Mingguan & Pola Istirahat (`P → OFF → HP/S`):**
   - Otomatis mengisi `D - 1` dengan `P` dan `D + 1` hari kerja dengan `HP/S` saat memilih `OFF` (termasuk pengecekan hari Minggu periode sebelumnya).
   - Tombol **Auto-Fill Jadwal** (4 tahap) hanya mengisi sel kosong tanpa menimpa sel manual/approval, mematuhi *Supervisor Pair Rule* (`PUTRI` ↔ `AKBAR`), rotasi `OFF` Senin–Kamis, anti-clopening Minggu→Senin, kuota minimal 2 personel Guide, serta rotasi PIC `BAKING` berdasarkan jumlah tugas bulanan terendah.
@@ -17,9 +17,9 @@ Aplikasi web internal untuk penyusunan jadwal shift mingguan (Senin–Minggu), o
   - Siklus status `DRAFT` → `REVIEW_AM` → `APPROVED` (mengunci matriks menjadi *read-only* dengan tombol **Buka Revisi**).
   - Tombol **Ekspor Gambar AM** merender kanvas tetap `1200px` (2x Retina PNG) siap unduh maupun salin langsung ke clipboard untuk dikirim ke WhatsApp Area Manager.
 - **Dashboard Analitik Bulanan (`/analytics`):**
-  - Ringkasan KPI bulanan, distribusi shift per kru (`Masuk`, `OFF`, `Pagi`, `Mid/HP`, `Closing (S)`, `BKO`), indeks keadilan libur akhir pekan (*Weekend Fairness*), deteksi kelelahan (*Clopening* & *streak* kerja `>= 6` hari beruntun lintas minggu), serta grafik batang rotasi `BAKING` Cafe.
+  - Ringkasan KPI bulanan, distribusi shift per kru (`Masuk`, `Est. Jam`, `OFF`, `Pagi`, `Mid/HP`, `Closing (S)`, `Luar Cabang`), skor & status **Fairness** divisi, indeks keadilan libur akhir pekan (*Weekend Fairness*), deteksi kelelahan (*Clopening* & *streak* kerja `>= 6` hari beruntun lintas bulan), serta grafik batang rotasi `BAKING` Cafe.
 - **Master Data (`/settings`):**
-  - Pengelolaan data kru per divisi (tambah, edit, urutan, status aktif/nonaktif tanpa menghapus riwayat `shift_entries` lama) dan manajemen kode cabang BKO (`TSM` terkunci sebagai *Home Branch*).
+  - Pengelolaan data kru per divisi (tambah, edit, urutan, atur/acak PIN 4-digit, status aktif/nonaktif tanpa menghapus riwayat `shift_entries` lama) dan manajemen kode cabang luar (`TSM` terkunci sebagai *Home Branch*).
 - **Portal Pengajuan Kru (`/request`):**
   - Halaman publik *mobile-first* tanpa login bagi kru untuk mengajukan `Request OFF` atau `Tukar Shift` serta memantau status persetujuan (`PENDING`, `APPROVED`, `REJECTED`). Pengajuan `PENDING` tampil langsung di panel persetujuan pada halaman `/schedule/[id]`.
 

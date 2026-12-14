@@ -969,7 +969,7 @@ export function ScheduleMatrix({
                 className="sticky left-0 z-10 border-r border-border-subtle bg-sunken px-3 py-1.5 text-[11.5px] font-semibold text-ink-secondary"
                 style={{ boxShadow: "var(--shadow-sticky)" }}
               >
-                BKO (Cabang Luar)
+                LUAR CABANG
               </th>
               {dailyHeadcounts.map((day) => (
                 <td

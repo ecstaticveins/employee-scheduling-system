@@ -227,7 +227,7 @@ export function QuickPicker({
               {branches.map((branch) => (
                 <option key={branch.code} value={branch.code}>
                   {branch.code} — {branch.name}
-                  {branch.is_home_branch ? " (Utama)" : " (BKO)"}
+                  {branch.is_home_branch ? " (Utama)" : " (Luar Cabang)"}
                 </option>
               ))}
             </select>
@@ -241,7 +241,7 @@ export function QuickPicker({
                 }}
                 className="mt-2 h-8 w-full rounded-lg bg-shift-bko-bg px-2.5 font-mono text-[12px] font-bold text-shift-bko-text hover:opacity-90"
               >
-                Isi BKO ({selectedBranch})
+                Tugaskan Luar Cabang ({selectedBranch})
               </button>
             )}
           </div>

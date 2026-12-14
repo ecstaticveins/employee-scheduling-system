@@ -230,7 +230,7 @@ export function SettingsManager({
       setNewBranchName("");
       setFeedback({
         type: "success",
-        message: `Cabang BKO "${addedCode}" berhasil ditambahkan.`,
+        message: `Cabang tujuan "${addedCode}" berhasil ditambahkan.`,
       });
       router.refresh();
     });
@@ -254,7 +254,7 @@ export function SettingsManager({
       setFeedback({
         type: "success",
         message: branch.is_active
-          ? `Cabang ${branch.code} dinonaktifkan dari pilihan BKO.`
+          ? `Cabang ${branch.code} dinonaktifkan dari pilihan luar cabang.`
           : `Cabang ${branch.code} diaktifkan kembali.`,
       });
       router.refresh();
@@ -298,7 +298,7 @@ export function SettingsManager({
             }`}
           >
             <Building2 className="h-4 w-4" />
-            <span>Manajemen Cabang (BKO)</span>
+            <span>Manajemen Cabang</span>
             <span className="rounded-md bg-card px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink-secondary tabular-nums">
               {activeBranchCount}/{branches.length}
             </span>
@@ -512,7 +512,7 @@ export function SettingsManager({
         </div>
       )}
 
-      {/* TAB 2: MANAJEMEN CABANG (BKO) */}
+      {/* TAB 2: MANAJEMEN CABANG */}
       {activeTab === "branches" && (
         <div className="space-y-4">
           <form
@@ -521,7 +521,7 @@ export function SettingsManager({
             style={{ boxShadow: "var(--shadow-card)" }}
           >
             <h2 className="text-[15px] font-bold text-ink">
-              Tambah Cabang Tujuan BKO Baru
+              Tambah Cabang Tujuan Luar Cabang
             </h2>
             <p className="mt-0.5 text-[12.5px] text-ink-secondary">
               Cabang baru akan muncul di dropdown Quick-Picker saat menugaskan
@@ -635,7 +635,7 @@ export function SettingsManager({
                             </span>
                           ) : (
                             <span className="inline-flex rounded-md bg-shift-bko-bg px-2 py-0.5 text-[11.5px] font-semibold text-shift-bko-text">
-                              Cabang BKO
+                              Luar Cabang
                             </span>
                           )}
                         </td>

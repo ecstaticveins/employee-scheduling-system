@@ -46,7 +46,7 @@ XXI Shift Planner runs a high-clarity, low-fatigue productivity interface built 
 | **`FULL`**              | `#854D0E`  | `#FFFFFF` / `#713F12` | `--shift-full`      | _Warm Bronze_ — full-day operational / Security coverage shift                                            |
 | **`OFF`**               | `#DC2626`  | `#FFFFFF` / `#B91C1C` | `--shift-off`       | _Ruby Crimson_ — weekly day off; unmistakable focal alert without raw `#FF0000` neon                      |
 | **`X` (Backup)**        | `#E2E8F0`  | `#475569` / `#CBD5E1` | `--shift-x`         | _Muted Slate_ — neutral tone so inactive backup slots stay calm and secondary                             |
-| **`RYL` / `NGL` (BKO)** | Shift base | `+ CABANG` white pill | `--shift-bko`       | Keeps the shift code's base solid color above and adds a white branch pill (`#FFFFFF` / `#0F172A`)        |
+| **`RYL` / `NGL` (Luar Cabang)** | Shift base | `+ CABANG` white pill | `--shift-bko`       | Keeps the shift code's base solid color above and adds a white branch pill (`#FFFFFF` / `#0F172A`)        |
 | **Warning / Fatigue**   | `#FEF9C3`  | `#854D0E`             | `--status-warn`     | _Soft Gold_ — non-blocking guardrails (_clopening_ `S → P`, Guide `< 2`, _Perlu Perhatian_)               |
 
 ---
@@ -113,8 +113,8 @@ Flat-first architecture separated by `1px` `#E2E8F0` borders; shadows are reserv
 ### 2. Shift Badge Pill (`ShiftBadge`) & Legend (`ShiftLegend`)
 
 - Centered inline pill inside each matrix cell (`min-width: 54px`, `height: 24px`, `6px` radius).
-- Uses a distinct high-contrast solid color block for each of the 10 shift codes (`P` Ocean Blue, `P (Guide)` Burnt Tangerine, `M` Marigold Gold, `HP` Deep Teal, `S` Deep Indigo, `HP/S` Royal Violet, `MOD` Emerald Green, `FULL` Warm Bronze, `OFF` Ruby Crimson, `X` Muted Slate). For BKO assignments (`branch_code !== homeBranchCode`), the pill preserves the shift code's base color and appends a high-contrast white branch pill (`RYL`, `NGL`).
-- A compact `ShiftLegend` bar (`P = Pagi`, `P (Guide) = Guide`, `M = Mid`, `HP = Half Pagi`, `S = Closing`, `HP/S = Pemulihan`, `MOD = Duty`, `FULL = Full Day`, `OFF = Libur`, `X = Backup`, and BKO branch tag) sits below the matrix table in both `ScheduleMatrix` and `ExportCanvas`.
+- Uses a distinct high-contrast solid color block for each of the 10 shift codes (`P` Ocean Blue, `P (Guide)` Burnt Tangerine, `M` Marigold Gold, `HP` Deep Teal, `S` Deep Indigo, `HP/S` Royal Violet, `MOD` Emerald Green, `FULL` Warm Bronze, `OFF` Ruby Crimson, `X` Muted Slate). For external branch assignments (`branch_code !== homeBranchCode`), the pill preserves the shift code's base color and appends a high-contrast white branch pill (`RYL`, `NGL`).
+- A compact `ShiftLegend` bar (`P = Pagi`, `P (Guide) = Guide`, `M = Mid`, `HP = Half Pagi`, `S = Closing`, `HP/S = Pemulihan`, `MOD = Duty`, `FULL = Full Day`, `OFF = Libur`, `X = Backup`, and external branch tag) sits below the matrix table in both `ScheduleMatrix` and `ExportCanvas`.
 
 ### 3. Quick-Picker Popover & Mobile Bottom-Sheet (`ShiftPicker`)
 
@@ -128,7 +128,7 @@ Flat-first architecture separated by `1px` `#E2E8F0` borders; shadows are reserv
 ### 5. Export PNG Canvas (`ExportCanvas`)
 
 - Off-screen or modal-preview container locked at `width: 1200px`, `background: #FFFFFF`, `padding: 24px`.
-- Strips all interactive controls and guardrail warnings—rendering clean division headers, crisp `ShiftBadge` pills, `BAKING` PIC row, `TOTAL MASUK / OFF / FISIK / BKO` summary rows, the compact `ShiftLegend` bar, and approval signatures ready for WhatsApp compression.
+- Strips all interactive controls and guardrail warnings—rendering clean division headers, crisp `ShiftBadge` pills, `BAKING` PIC row, `TOTAL MASUK / OFF / FISIK / LUAR CABANG` summary rows, the compact `ShiftLegend` bar, and approval signatures ready for WhatsApp compression.
 
 ### 6. Monthly Employee Analytics Card / Row (`AnalyticsTable`)
 

@@ -140,7 +140,7 @@ export function ShiftLegend({
             </span>
           </span>
           <span className="text-[11.5px] font-medium text-ink-secondary">
-            = BKO (Luar {homeBranchCode})
+            = Luar Cabang ({homeBranchCode})
           </span>
         </div>
       </div>

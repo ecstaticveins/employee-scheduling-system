@@ -153,8 +153,8 @@ export default function AnalyticsPage({
           Analitik Bulanan
         </h1>
         <p className="mt-0.5 text-[13.5px] text-ink-secondary">
-          Evaluasi keadilan distribusi shift, penugasan BKO, risiko kelelahan,
-          dan rotasi BAKING kru XXI TSM Rungkut.
+          Evaluasi keadilan distribusi shift, penugasan luar cabang, risiko
+          kelelahan, dan rotasi BAKING kru XXI TSM Rungkut.
         </p>
       </div>
 

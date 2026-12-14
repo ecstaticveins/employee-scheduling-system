@@ -58,7 +58,7 @@ export default function SettingsPage() {
         </h1>
         <p className="mt-0.5 text-[13.5px] text-ink-secondary">
           Kelola daftar kru aktif per divisi dan kode cabang tujuan perbantuan
-          (BKO) XXI TSM Rungkut.
+          (luar cabang) XXI TSM Rungkut.
         </p>
       </div>
 

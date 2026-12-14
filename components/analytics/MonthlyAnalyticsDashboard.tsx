@@ -293,14 +293,14 @@ export function MonthlyAnalyticsDashboard({
           </p>
         </div>
 
-        {/* KPI 3: Penugasan BKO Lintas Cabang */}
+        {/* KPI 3: Penugasan Luar Cabang */}
         <div
           className="rounded-xl border border-border-subtle bg-card p-4"
           style={{ boxShadow: "var(--shadow-card)" }}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12px] font-semibold text-ink-secondary">
-              Penugasan BKO Lintas Cabang
+              Penugasan Luar Cabang
             </span>
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-shift-bko-bg text-shift-bko-text">
               <Building2 className="h-4 w-4" />
@@ -461,7 +461,7 @@ export function MonthlyAnalyticsDashboard({
                 <th className="px-3 py-2.5 text-right">Pagi</th>
                 <th className="px-3 py-2.5 text-right">Mid/HP</th>
                 <th className="px-3 py-2.5 text-right">Closing (S)</th>
-                <th className="px-3 py-2.5 text-right">BKO</th>
+                <th className="px-3 py-2.5 text-right">Luar Cabang</th>
                 <th className="px-3 py-2.5 text-left">Fairness (Divisi)</th>
                 <th className="px-3 py-2.5 text-right">Weekend Off</th>
                 <th className="px-3 py-2.5 text-right">Clopening</th>

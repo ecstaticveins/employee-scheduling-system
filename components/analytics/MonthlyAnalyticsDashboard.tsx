@@ -439,8 +439,8 @@ export function MonthlyAnalyticsDashboard({
             </h2>
             <p className="text-[12px] text-ink-secondary">
               Distribusi shift, estimasi jam kerja (Reguler 8j · HP/HP/S 5,5j ·
-              FULL 12j), skor Fairness per divisi, libur akhir pekan,
-              clopening, dan streak.
+              FULL 12j), skor Fairness per divisi, libur akhir pekan, serta
+              clopening &amp; streak lintas bulan.
             </p>
           </div>
           <span className="inline-flex items-center rounded-md bg-sunken px-2.5 py-1 font-mono text-[11.5px] font-semibold text-ink-secondary tabular-nums">

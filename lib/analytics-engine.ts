@@ -94,8 +94,28 @@ export interface MonthlyAnalyticsReport {
   totalBakingAssigned: number;
 }
 
+const LOOKBACK_DAYS = 14;
+
 function normalizeCode(value: string | null | undefined): string {
   return (value ?? "").trim().toUpperCase();
+}
+
+function indexEntriesByEmployee(
+  entries: ScheduleEntryInput[],
+  minDate: string,
+  maxDate: string
+): Map<string, Map<string, ScheduleEntryInput>> {
+  const map = new Map<string, Map<string, ScheduleEntryInput>>();
+  for (const entry of entries) {
+    if (entry.shiftDate < minDate || entry.shiftDate > maxDate) continue;
+    let empMap = map.get(entry.employeeId);
+    if (!empMap) {
+      empMap = new Map();
+      map.set(entry.employeeId, empMap);
+    }
+    empMap.set(entry.shiftDate, entry);
+  }
+  return map;
 }
 
 function isWorkingShiftCode(code: string): boolean {
@@ -140,6 +160,10 @@ export function computeMonthlyAnalytics(params: {
   } = params;
 
   const { startDate, endDate } = getMonthDateRange(month);
+  const lookbackStartDate = addDaysISO(startDate, -LOOKBACK_DAYS);
+  const lookbackDates = Array.from({ length: LOOKBACK_DAYS }, (_, i) =>
+    addDaysISO(lookbackStartDate, i)
+  );
   const calendarDates = getMonthCalendarDates(month);
   const normalizedHome = normalizeCode(homeBranchCode);
 
@@ -148,17 +172,14 @@ export function computeMonthlyAnalytics(params: {
     (emp) => emp.isActive && !emp.isBackup
   );
 
-  // Index monthly entries by employeeId -> Map<shiftDate, ScheduleEntryInput>
-  const entriesByEmployee = new Map<string, Map<string, ScheduleEntryInput>>();
-  for (const entry of entries) {
-    if (entry.shiftDate < startDate || entry.shiftDate > endDate) continue;
-    let empMap = entriesByEmployee.get(entry.employeeId);
-    if (!empMap) {
-      empMap = new Map();
-      entriesByEmployee.set(entry.employeeId, empMap);
-    }
-    empMap.set(entry.shiftDate, entry);
-  }
+  // Index monthly entries strictly [startDate..endDate] for counts/hours,
+  // and extended entries [startDate - 14..endDate] for cross-month clopening/streak lookback.
+  const entriesByEmployee = indexEntriesByEmployee(entries, startDate, endDate);
+  const contextEntriesByEmployee = indexEntriesByEmployee(
+    entries,
+    lookbackStartDate,
+    endDate
+  );
 
   // Count BAKING assignments within the target month
   const bakingCounts = new Map<string, number>();
@@ -176,6 +197,9 @@ export function computeMonthlyAnalytics(params: {
   const interimStats = regularEmployees.map((employee) => {
     const empDateMap =
       entriesByEmployee.get(employee.id) ?? new Map<string, ScheduleEntryInput>();
+    const empContextDateMap =
+      contextEntriesByEmployee.get(employee.id) ??
+      new Map<string, ScheduleEntryInput>();
 
     let totalMasuk = 0;
     let totalOff = 0;
@@ -234,12 +258,13 @@ export function computeMonthlyAnalytics(params: {
       }
     }
 
-    // 2. Clopening detection across consecutive calendar days (S or HP/S -> P or HP)
+    // 2. Clopening detection across consecutive calendar days including cross-month (e.g. Nov 30 -> Dec 1)
     for (const date of calendarDates) {
       const prevDate = addDaysISO(date, -1);
-      if (prevDate < startDate) continue;
 
-      const prevCode = normalizeCode(empDateMap.get(prevDate)?.shiftCode);
+      const prevCode = normalizeCode(
+        empContextDateMap.get(prevDate)?.shiftCode
+      );
       const currCode = normalizeCode(empDateMap.get(date)?.shiftCode);
 
       const isPrevClosing = prevCode === "S" || prevCode === "HP/S";
@@ -251,10 +276,22 @@ export function computeMonthlyAnalytics(params: {
       }
     }
 
-    // 3. Consecutive work streak across calendar month (>= 6 days without OFF)
+    // 3. Consecutive work streak (>= 6 days without OFF), carrying streak across previous month boundary
     let currentStreak = 0;
+    for (const prevDate of lookbackDates) {
+      const prevCode = normalizeCode(
+        empContextDateMap.get(prevDate)?.shiftCode
+      );
+      if (isWorkingShiftCode(prevCode)) {
+        currentStreak += 1;
+      } else {
+        currentStreak = 0;
+      }
+    }
+
     let maxWorkStreak = 0;
     let streakAlertEvents = 0;
+    let alertedCurrentStretch = false;
 
     for (const date of calendarDates) {
       const code = normalizeCode(empDateMap.get(date)?.shiftCode);
@@ -263,11 +300,13 @@ export function computeMonthlyAnalytics(params: {
         if (currentStreak > maxWorkStreak) {
           maxWorkStreak = currentStreak;
         }
-        if (currentStreak === 6) {
+        if (currentStreak >= 6 && !alertedCurrentStretch) {
           streakAlertEvents += 1;
+          alertedCurrentStretch = true;
         }
       } else {
         currentStreak = 0;
+        alertedCurrentStretch = false;
       }
     }
 

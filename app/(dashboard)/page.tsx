@@ -1,6 +1,13 @@
 import { Suspense } from "react";
 import { ScheduleList } from "@/components/schedule/ScheduleList";
+import { TodayOperationalSummary } from "@/components/schedule/TodayOperationalSummary";
 import { CreateScheduleButton } from "@/components/schedule/CreateScheduleModal";
+
+function TodaySummarySkeleton() {
+  return (
+    <div className="h-44 animate-pulse rounded-xl border border-border-subtle bg-card p-5" />
+  );
+}
 
 function ScheduleListSkeleton() {
   return (
@@ -37,6 +44,10 @@ export default function ScheduleHomePage() {
 
         <CreateScheduleButton />
       </div>
+
+      <Suspense fallback={<TodaySummarySkeleton />}>
+        <TodayOperationalSummary />
+      </Suspense>
 
       <Suspense fallback={<ScheduleListSkeleton />}>
         <ScheduleList />

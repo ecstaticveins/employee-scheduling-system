@@ -170,4 +170,49 @@ describe("computeMonthlyAnalytics", () => {
     assert.equal(report.maxBakingCount, 2);
     assert.equal(report.totalBakingAssigned, 3);
   });
+
+  it("detects cross-month clopening and work streak >= 6 across month boundary without counting prior-month hours", () => {
+    const entries: ScheduleEntryInput[] = [
+      // CACA: worked Nov 27..30 (4 days, ending Nov 30 S), then Dec 1 P -> clopening + 6-day streak on Dec 2 -> OFF Dec 3
+      { employeeId: "emp-caca", shiftDate: "2026-11-27", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-11-28", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-11-29", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-11-30", shiftCode: "S", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-01", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-02", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-caca", shiftDate: "2026-12-03", shiftCode: "OFF", branchCode: "TSM" },
+
+      // DIMAS: worked Nov 25..30 (6 days in Nov), then rested Dec 1 OFF -> should NOT trigger December streak alert
+      { employeeId: "emp-dimas", shiftDate: "2026-11-25", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-dimas", shiftDate: "2026-11-26", shiftCode: "P", branchCode: "TSM" },
+      { employeeId: "emp-dimas", shiftDate: "2026-11-27", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-dimas", shiftDate: "2026-11-28", shiftCode: "M", branchCode: "TSM" },
+      { employeeId: "emp-dimas", shiftDate: "2026-11-29", shiftCode: "S", branchCode: "TSM" },
+      { employeeId: "emp-dimas", shiftDate: "2026-11-30", shiftCode: "S", branchCode: "TSM" },
+      { employeeId: "emp-dimas", shiftDate: "2026-12-01", shiftCode: "OFF", branchCode: "TSM" },
+      { employeeId: "emp-dimas", shiftDate: "2026-12-02", shiftCode: "P", branchCode: "TSM" },
+    ];
+
+    const report = computeMonthlyAnalytics({
+      month: "2026-12",
+      employees: EMPLOYEES,
+      entries,
+      homeBranchCode: "TSM",
+    });
+
+    const caca = report.employees.find((e) => e.employeeId === "emp-caca")!;
+    assert.equal(caca.totalMasuk, 2); // Only Dec 1 & Dec 2
+    assert.equal(caca.estimatedHours, 16); // Prior month excluded from hours
+    assert.equal(caca.clopeningCount, 1); // Nov 30 S -> Dec 1 P
+    assert.equal(caca.maxWorkStreak, 6); // Nov 27..Dec 2
+    assert.equal(caca.streakAlertEvents, 1);
+    assert.equal(caca.hasFatigueAlert, true);
+
+    const dimas = report.employees.find((e) => e.employeeId === "emp-dimas")!;
+    assert.equal(dimas.totalMasuk, 1); // Only Dec 2
+    assert.equal(dimas.clopeningCount, 0);
+    assert.equal(dimas.maxWorkStreak, 1);
+    assert.equal(dimas.streakAlertEvents, 0);
+    assert.equal(dimas.hasFatigueAlert, false);
+  });
 });

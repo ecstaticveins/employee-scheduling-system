@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import {
+  addDaysISO,
   getCurrentMonthWIB,
   getMonthDateRange,
   isValidMonthYYYYMM,
@@ -44,6 +45,7 @@ async function AnalyticsContent({
     : getCurrentMonthWIB();
 
   const { startDate, endDate } = getMonthDateRange(selectedMonth);
+  const lookbackStartDate = addDaysISO(startDate, -14);
 
   const [
     divisionsRes,
@@ -71,7 +73,7 @@ async function AnalyticsContent({
     supabase
       .from("shift_entries")
       .select("employee_id, shift_date, shift_code, branch_code, is_auto_filled")
-      .gte("shift_date", startDate)
+      .gte("shift_date", lookbackStartDate)
       .lte("shift_date", endDate),
     supabase
       .from("daily_tasks")
